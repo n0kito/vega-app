@@ -57,7 +57,8 @@ internal object CatalogFiles {
   }
   fun assets(manifest: JSONObject, revision: String): List<JSONObject> {
     val lite = manifest.optString("format") == "vega-cinema-lite-v1"
-    require(manifest.getString("catalogId") == "cinema" && manifest.getInt("schemaVersion") == 1 &&
+    val version = manifest.opt("schemaVersion")
+    require(manifest.getString("catalogId") == "cinema" && (version == 1 || (lite && version == 2)) &&
       (lite || manifest.getInt("minimumReaderVersion") == 1 && !manifest.getBoolean("validationOnly")) &&
       SHA.matches(manifest.getString("revision"))) { "catalog.invalidManifest" }
     val snapshot = manifest.getJSONObject("snapshot")

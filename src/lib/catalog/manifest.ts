@@ -58,7 +58,7 @@ export function parseManifest(value: unknown): CatalogManifest {
     const raw = value as CatalogManifest & {detailPath?: string};
     if (
       raw.catalogId !== 'cinema' ||
-      raw.schemaVersion !== 1 ||
+      (raw.schemaVersion !== 1 && raw.schemaVersion !== 2) ||
       !/^[a-f0-9]{40}$/.test(raw.sourceCommit || '') ||
       raw.detailPath !== 'cinema/data/items/{workId}.json' ||
       !raw.origins ||
@@ -77,7 +77,7 @@ export function parseManifest(value: unknown): CatalogManifest {
       raw.snapshot.uncompressedBytes <= 0 ||
       raw.snapshot.uncompressedBytes > 32 * 1024 ** 3 ||
       !raw.counts ||
-      !['works', 'artwork', 'image_rules'].every(
+      !['works', 'artwork', 'image_rules', ...(raw.schemaVersion === 2 ? ['episodes'] : [])].every(
         k => Number.isSafeInteger(raw.counts[k]) && raw.counts[k] >= 0,
       ) ||
       !Number.isSafeInteger(raw.activeCount) ||

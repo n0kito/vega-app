@@ -345,3 +345,5 @@ poster. Dopo un errore di caricamento, il selettore ordina le alternative
 e risolve gli URL successivi uno alla volta. L'ordine delle preferenze,
 gli override, la deduplicazione e la qualità TMDB seguono le stesse regole
 usate dal selettore completo.
+
+Vega accetta gli snapshot Cinema Lite con schema 1 o 2. La versione nel manifest deve corrispondere ai metadati SQLite e a `PRAGMA user_version`. Per Lite v2 l'installatore verifica anche il numero di episodi dichiarato nel manifest prima di attivare il catalogo.

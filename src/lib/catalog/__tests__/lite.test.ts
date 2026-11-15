@@ -12,23 +12,27 @@ describe('Cinema SQLite Lite', () => {
       .toBe(defaultCatalogPreferences().detailCacheMb);
   });
 
-  test('installs a Lite snapshot without a delta from the old catalog', () => {
-    const manifest = parseManifest({
+  test.each([1, 2])('installs a Lite schema %i snapshot without a delta from the old catalog', schemaVersion => {
+    const published = {
       catalogId: 'cinema',
-      schemaVersion: 1,
+      schemaVersion,
       format: 'vega-cinema-lite-v1',
       sourceCommit: 'a'.repeat(40),
       detailPath: 'cinema/data/items/{workId}.json',
       origins: {},
       revision: 'b'.repeat(64),
-      counts: {works: 2, artwork: 1, image_rules: 1},
+      counts: {works: 2, artwork: 1, image_rules: 1, ...(schemaVersion === 2 ? {episodes: 3} : {})},
       activeCount: 2,
       snapshot: {
         name: 'cinema.sqlite.gz',
         url: `https://github.com/Nokitomo/database/releases/download/cinema-sqlite-lite-v1-${'c'.repeat(64)}/cinema.sqlite.gz`,
         sha256: 'd'.repeat(64), bytes: 100, uncompressedSha256: 'e'.repeat(64), uncompressedBytes: 200,
       },
-    });
+    };
+    const manifest = parseManifest(published);
+    expect(manifest.schemaVersion).toBe(schemaVersion);
+    expect(() => parseManifest({...published, schemaVersion: 3})).toThrow('catalog.invalidManifest');
+    expect(() => parseManifest({...published, schemaVersion: 2, counts: {...published.counts, episodes: undefined}})).toThrow('catalog.invalidManifest');
     expect(planDownload(manifest, 'f'.repeat(64))).toEqual([manifest.snapshot]);
   });
 

@@ -51,20 +51,25 @@ async function metadata(db: SQLiteDatabase): Promise<Record<string, any>> {
 }
 async function verify(
   db: SQLiteDatabase,
-  expected: Pick<CatalogManifest, 'revision' | 'counts' | 'activeCount' | 'format' | 'sourceCommit' | 'origins'>,
+  expected: Pick<CatalogManifest, 'revision' | 'counts' | 'activeCount' | 'format' | 'sourceCommit' | 'origins' | 'schemaVersion'>,
   logical: boolean,
 ) {
   const meta = await metadata(db);
   if (expected.format === 'vega-cinema-lite-v1') {
+    const version = await db.getFirstAsync<{user_version: number}>('PRAGMA user_version');
+    if (meta.schemaVersion !== expected.schemaVersion || version?.user_version !== expected.schemaVersion) {
+      throw new Error('catalog.invalidDatabase');
+    }
+    const hasEpisodes = expected.schemaVersion === 2;
     const counts = await db.getFirstAsync<Record<string, number>>(
       'SELECT (SELECT count(*) FROM works) works, (SELECT count(*) FROM artwork) artwork, ' +
-      '(SELECT count(*) FROM image_rules) image_rules, (SELECT count(*) FROM search) active',
+      '(SELECT count(*) FROM image_rules) image_rules, (SELECT count(*) FROM search) active' +
+      (hasEpisodes ? ', (SELECT count(*) FROM episodes) episodes' : ''),
     );
     const integrity = await db.getFirstAsync<{quick_check: string}>('PRAGMA quick_check(1)');
     const relation = await db.getFirstAsync('PRAGMA foreign_key_check');
-    const version = await db.getFirstAsync<{user_version: number}>('PRAGMA user_version');
     if (meta.catalogId !== 'cinema' || meta.format !== expected.format ||
-        meta.schemaVersion !== 1 || version?.user_version !== 1 ||
+        (hasEpisodes && counts?.episodes !== expected.counts.episodes) ||
         meta.revision !== expected.revision || meta.sourceCommit !== expected.sourceCommit ||
         meta.activeCount !== expected.activeCount || counts?.active !== expected.activeCount ||
         integrity?.quick_check !== 'ok' || relation ||

@@ -34,7 +34,7 @@ export type CatalogManifest = {
   format?: 'vega-cinema-lite-v1';
   sourceCommit?: string;
   origins?: Record<string, string>;
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   minimumReaderVersion: number;
   revision: string;
   validationOnly: false;

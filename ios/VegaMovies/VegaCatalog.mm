@@ -28,7 +28,9 @@ static NSArray *Assets(NSDictionary *m, NSString *revision) {
   if (![m isKindOfClass:NSDictionary.class] || ![m[@"snapshot"] isKindOfClass:NSDictionary.class]) return nil;
   NSDictionary *snapshot = m[@"snapshot"];
   BOOL lite = [m[@"format"] isEqual:@"vega-cinema-lite-v1"];
-  if (![m[@"catalogId"] isEqual:@"cinema"] || [m[@"schemaVersion"] intValue] != 1 ||
+  id version = m[@"schemaVersion"];
+  if (![m[@"catalogId"] isEqual:@"cinema"] ||
+      (![version isEqual:@1] && !(lite && [version isEqual:@2])) ||
       (!lite && ([m[@"minimumReaderVersion"] intValue] != 1 || ![m[@"validationOnly"] isEqual:@NO])) ||
       !Matches(m[@"revision"], @"^[a-f0-9]{64}$") || [snapshot[@"uncompressedBytes"] doubleValue] <= 0 ||
       [snapshot[@"uncompressedBytes"] doubleValue] > 34359738368.0 || !Matches(snapshot[@"uncompressedSha256"], @"^[a-f0-9]{64}$") ||
