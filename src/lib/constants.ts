@@ -49,8 +49,10 @@ export const themes: {name: string; color: string}[] = [
   },
 ];
 
+export const GITHUB_APP_REPOSITORY = 'nokitom0/vega-app';
+
 export const socialLinks = {
-  github: 'https://github.com/Nokitomo/vega-app',
+  github: `https://github.com/${GITHUB_APP_REPOSITORY}`,
   discord: 'https://discord.gg/cr42m6maWy',
   sponsor: 'https://github.com/sponsors/Nokitomo',
 };

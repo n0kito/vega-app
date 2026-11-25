@@ -10,7 +10,7 @@ File: src/lib/services/ExtensionManager.ts
 
 - Gestisce una o piu sorgenti provider configurabili dall'app.
 - Se non esistono sorgenti locali, crea automaticamente la sorgente ufficiale:
-  https://raw.githubusercontent.com/Nokitomo/vega-providers/refs/heads/main/manifest.json
+  https://raw.githubusercontent.com/nokitom0/vega-providers/refs/heads/main/manifest.json
 - Migra i provider installati prima del supporto multi-sorgente associandoli alla sorgente di default.
 - Gestisce installazione, aggiornamento e cache dei moduli separando manifest e moduli per sorgente.
 - Supporta modalita test con baseUrl alternativo.
@@ -158,7 +158,7 @@ File: src/lib/providers/providerContext.ts
 - I provider non sono hardcoded nel repository dell'app.
 - Sono moduli JS ospitati su GitHub e scaricati a runtime.
 - Le icone mostrate dal Provider Manager sono URL HTTPS dichiarati nel campo `icon` del `manifest.json` della sorgente.
-- Sorgente ufficiale predefinita: `Nokitomo/vega-providers`
+- Sorgente ufficiale predefinita: `nokitom0/vega-providers`. Durante il primo avvio dopo un aggiornamento, l’app aggiorna l’URL della sorgente ufficiale, dei provider installati e del manifest in cache. La selezione della sorgente e le impostazioni locali dei provider sono preservate.
 - Sorgenti aggiuntive: configurabili dal tab "Disponibili" del Provider Manager.
 - Le nuove sorgenti vengono validate scaricando `manifest.json` prima di salvarle nello storage locale.
 - Non esiste un backend privato: l'app consuma solo risorse pubbliche via HTTP.
