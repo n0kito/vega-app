@@ -1,6 +1,6 @@
 {
   "name": "vega",
-  "version": "3.3.20",
+  "version": "3.3.21",
   "private": true,
   "scripts": {
     "android": "expo run:android",
