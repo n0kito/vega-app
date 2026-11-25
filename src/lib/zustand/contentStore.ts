@@ -3,6 +3,7 @@ import {persist, createJSONStorage} from 'zustand/middleware';
 import {MMKVLoader} from 'react-native-mmkv-storage';
 // import {ProvidersList, providersList} from '../constants';
 import {extensionStorage, ProviderExtension} from '../storage/extensionStorage';
+import {redirectOfficialProvider} from '../providers/officialProviderSource';
 
 const storage = new MMKVLoader().initialize();
 
@@ -34,6 +35,7 @@ const useContentStore = create<Content>()(
       },
       installedProviders: extensionStorage
         .getInstalledProviders()
+        .map(redirectOfficialProvider)
         .sort((a, b) => a.display_name.localeCompare(b.display_name)),
       availableProviders: [],
       activeExtensionProvider: null,
@@ -56,6 +58,18 @@ const useContentStore = create<Content>()(
     {
       name: 'content-storage',
       storage: createJSONStorage(() => storage as any), // Only persist certain fields
+      version: 1,
+      migrate: persistedState => {
+        const {provider, activeExtensionProvider} = persistedState as Partial<
+          Pick<Content, 'provider' | 'activeExtensionProvider'>
+        >;
+        return {
+          ...(provider && {provider: redirectOfficialProvider(provider)}),
+          activeExtensionProvider: activeExtensionProvider
+            ? redirectOfficialProvider(activeExtensionProvider)
+            : null,
+        };
+      },
       partialize: state => ({
         provider: state.provider,
         activeExtensionProvider: state.activeExtensionProvider,

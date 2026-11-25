@@ -9,12 +9,10 @@ import {
 import {mainStorage} from '../storage/StorageService';
 import {createProviderSource} from '../utils/helpers';
 import i18n from '../../i18n';
-
-const DEFAULT_PROVIDER_SOURCE: ProviderSource = {
-  author: 'Nokitomo',
-  url: 'https://raw.githubusercontent.com/Nokitomo/vega-providers/refs/heads/main',
-  isDefault: true,
-};
+import {
+  OFFICIAL_PROVIDER_SOURCE,
+  redirectOfficialProviderSource,
+} from '../providers/officialProviderSource';
 
 /**
  * Extension manager service for handling dynamic provider loading
@@ -45,7 +43,8 @@ export class ExtensionManager {
   }
 
   private getActiveSource(source?: ProviderSource): ProviderSource | undefined {
-    return source || extensionStorage.getProviderSource();
+    const activeSource = source || extensionStorage.getProviderSource();
+    return activeSource && redirectOfficialProviderSource(activeSource);
   }
 
   private ensureDefaultProviderSource(): void {
@@ -54,10 +53,10 @@ export class ExtensionManager {
     }
 
     extensionStorage.addProviderSources(
-      DEFAULT_PROVIDER_SOURCE.author,
-      DEFAULT_PROVIDER_SOURCE.url,
+      OFFICIAL_PROVIDER_SOURCE.author,
+      OFFICIAL_PROVIDER_SOURCE.url,
     );
-    extensionStorage.setDefaultProviderSource(DEFAULT_PROVIDER_SOURCE.author);
+    extensionStorage.setDefaultProviderSource(OFFICIAL_PROVIDER_SOURCE.author);
   }
 
   private migrateLegacyCustomProviderSource(): void {
@@ -116,7 +115,7 @@ export class ExtensionManager {
       throw new Error(i18n.t('No provider source configured'));
     }
 
-    return source;
+    return redirectOfficialProviderSource(source);
   }
 
   /**
@@ -489,6 +488,7 @@ export class ExtensionManager {
     try {
       this.migrateLegacyCustomProviderSource();
       this.ensureDefaultProviderSource();
+      extensionStorage.migrateOfficialProviderSource();
 
       // Load providers from cache
       const source = this.getActiveSource();

@@ -16,10 +16,10 @@ App Android e iOS per lo streaming di contenuti multimediali.
 
 ___
 
-## Download  ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/Nokitomo/vega-app/total?link=https%3A%2F%2Fgithub.com%2FNokitomo%2Fvega-app%2Freleases)
+## Download  ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/nokitom0/vega-app/total?link=https%3A%2F%2Fgithub.com%2Fnokitom0%2Fvega-app%2Freleases)
 > <sub>Scarica la versione Universal se non sai scegliere tra armeabi-v7a o arm64-v8a.</sub>
 
-[![Download Apk](https://custom-icon-badges.demolab.com/badge/-Download_Apk-blue?style=for-the-badge&logo=download&logoColor=white "Download Apk")](https://github.com/Nokitomo/vega-app/releases/latest)
+[![Download Apk](https://custom-icon-badges.demolab.com/badge/-Download_Apk-blue?style=for-the-badge&logo=download&logoColor=white "Download Apk")](https://github.com/nokitom0/vega-app/releases/latest)
 
 <br>
 
@@ -48,7 +48,7 @@ ___
 
 1. Clona
      ```bash
-     git clone https://github.com/Nokitomo/vega-app.git
+     git clone https://github.com/nokitom0/vega-app.git
      ```
      ```bash
      cd vega-app
@@ -87,8 +87,8 @@ https://reactnative.dev/docs/signed-apk-android
 
 ## Stelle
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Nokitomo/vega-app&type=Date&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Nokitomo/vega-app&type=Date" />
-   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=Nokitomo/vega-app&type=Date" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=nokitom0/vega-app&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=nokitom0/vega-app&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=nokitom0/vega-app&type=Date" />
  </picture>
 </a>

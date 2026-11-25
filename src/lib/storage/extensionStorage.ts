@@ -2,6 +2,10 @@ import {mainStorage, providerKvStorage} from './StorageService';
 import {clearProviderKvStore} from '../providers/providerKvStore';
 import {clearAnimeUnityFileCache} from '../providers/providerFileCache';
 import {measurePerfSync} from '../utils/perfTrace';
+import {
+  redirectOfficialProvider,
+  redirectOfficialProviderSource,
+} from '../providers/officialProviderSource';
 
 /**
  * Provider source metadata.
@@ -180,6 +184,27 @@ export class ExtensionStorage {
     return (
       mainStorage.getArray<ProviderSource>(ExtensionKeys.PROVIDER_SOURCES) || []
     );
+  }
+
+  migrateOfficialProviderSource(): void {
+    const sources = this.getProviderSources();
+    const updatedSources = sources.map(redirectOfficialProviderSource);
+    if (updatedSources.some((source, index) => source !== sources[index])) {
+      mainStorage.setArray(ExtensionKeys.PROVIDER_SOURCES, updatedSources);
+    }
+
+    const migrateProviders = (key: string) => {
+      const providers = mainStorage.getArray<ProviderExtension>(key) || [];
+      const updated = providers.map(redirectOfficialProvider);
+      if (updated.some((provider, index) => provider !== providers[index])) {
+        mainStorage.setArray(key, updated);
+      }
+    };
+    migrateProviders(ExtensionKeys.INSTALLED_PROVIDERS);
+    for (const author of ['', ...sources.map(source => source.author)]) {
+      migrateProviders(this.scopedKey(ExtensionKeys.AVAILABLE_PROVIDERS, author));
+      migrateProviders(this.scopedKey(ExtensionKeys.MANIFEST_CACHE, author));
+    }
   }
 
   /**

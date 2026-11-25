@@ -23,6 +23,7 @@ import * as Application from 'expo-application';
 import {notificationService} from '../../lib/services/Notification';
 import {useTranslation} from 'react-i18next';
 import i18n from '../../i18n';
+import {GITHUB_APP_REPOSITORY, socialLinks} from '../../lib/constants';
 
 type GitHubReleaseAsset = {
   name?: string;
@@ -44,9 +45,8 @@ type DeviceAbiNativeModule = {
   supportedAbis?: string[];
 };
 
-const GITHUB_RELEASES_API =
-  'https://api.github.com/repos/Nokitomo/vega-app/releases';
-const GITHUB_RELEASES_PAGE = 'https://github.com/Nokitomo/vega-app/releases';
+const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_APP_REPOSITORY}/releases`;
+const GITHUB_RELEASES_PAGE = `${socialLinks.github}/releases`;
 
 const markPendingUpdateArtifact = (apkName: string) => {
   const sourceVersion = String(Application.nativeApplicationVersion || '');
