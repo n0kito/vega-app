@@ -126,12 +126,17 @@ export const writeSharedAnimeEpisodes = (
   link: string,
   episodes: EpisodeLink[],
   version = '',
+  catalogRevision?: string,
 ) => {
   const route = provider === 'streamcenter' ? streamCenterEpisodesOrigin(link) : undefined;
   const durable = route
     ? wrapStreamCenterEpisodes(unwrapStreamCenterEpisodes(episodes), route)
     : episodes;
-  writeMetadata('episodes', provider, link, durable, version);
+  if (catalogRevision) {
+    writeMetadata('episodes', provider, link, durable, version, catalogRevision);
+  } else {
+    writeMetadata('episodes', provider, link, durable, version);
+  }
   const sourceLink = animeEpisodesSourceLink(provider, link);
   if (!sourceLink) {return;}
   const sourceEpisodes = provider === 'streamcenter'

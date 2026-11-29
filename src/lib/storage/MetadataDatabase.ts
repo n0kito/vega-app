@@ -7,6 +7,7 @@ export type MetadataRecord<T> = {
   updatedAt: number;
   checkedAt: number;
   providerVersion: string;
+  catalogRevision?: string;
 };
 
 type MetadataRow = {
@@ -14,6 +15,7 @@ type MetadataRow = {
   updated_at: number;
   checked_at: number;
   provider_version: string;
+  catalog_revision: string | null;
 };
 
 let database: SQLite.SQLiteDatabase | undefined;
@@ -48,9 +50,16 @@ const openDatabase = (): SQLite.SQLiteDatabase | undefined => {
         updated_at INTEGER NOT NULL,
         checked_at INTEGER NOT NULL,
         provider_version TEXT NOT NULL DEFAULT '',
+        catalog_revision TEXT,
         PRIMARY KEY (kind, provider, identity)
       );
     `);
+    const columns = opened.getAllSync<{name: string}>(
+      'PRAGMA table_info(metadata_records)',
+    );
+    if (!columns.some(column => column.name === 'catalog_revision')) {
+      opened.execSync('ALTER TABLE metadata_records ADD COLUMN catalog_revision TEXT');
+    }
     database = opened;
   } catch (error) {
     initializationFailed = true;
@@ -90,7 +99,7 @@ export const readMetadata = <T>(
     }
     try {
       const row = db.getFirstSync<MetadataRow>(
-        'SELECT value_json, updated_at, checked_at, provider_version FROM metadata_records WHERE kind = ? AND provider = ? AND identity = ?',
+        'SELECT value_json, updated_at, checked_at, provider_version, catalog_revision FROM metadata_records WHERE kind = ? AND provider = ? AND identity = ?',
         [kind, providerNamespace(provider), metadataIdentity(provider, identity)],
       );
       if (!row) {
@@ -101,6 +110,7 @@ export const readMetadata = <T>(
         updatedAt: row.updated_at,
         checkedAt: row.checked_at,
         providerVersion: row.provider_version,
+        ...(row.catalog_revision ? {catalogRevision: row.catalog_revision} : {}),
       };
     } catch (error) {
       console.warn('Metadata database read failed:', error);
@@ -115,6 +125,7 @@ export const writeMetadata = <T>(
   identity: string,
   value: T,
   providerVersion = '',
+  catalogRevision?: string,
 ): void => {
   measurePerfSync('metadata.write', {kind, provider}, () => {
     const db = openDatabase();
@@ -125,13 +136,14 @@ export const writeMetadata = <T>(
     try {
       db.runSync(
       `INSERT INTO metadata_records
-       (kind, provider, identity, value_json, updated_at, checked_at, provider_version)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+       (kind, provider, identity, value_json, updated_at, checked_at, provider_version, catalog_revision)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(kind, provider, identity) DO UPDATE SET
          value_json = excluded.value_json,
          updated_at = excluded.updated_at,
          checked_at = excluded.checked_at,
-         provider_version = excluded.provider_version`,
+         provider_version = excluded.provider_version,
+         catalog_revision = excluded.catalog_revision`,
       [
         kind,
         providerNamespace(provider),
@@ -140,6 +152,7 @@ export const writeMetadata = <T>(
         now,
         now,
         providerVersion,
+        catalogRevision ?? null,
       ],
       );
     } catch (error) {

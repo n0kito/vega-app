@@ -30,6 +30,27 @@ export const getProviderKvKey = (
   sourceAuthor?: string,
 ): string => `${getProviderKvPrefix(providerValue, sourceAuthor)}${validateKey(key)}`;
 
+const keyListeners = new Map<string, Set<() => void>>();
+
+export const subscribeProviderKvKey = (key: string, listener: () => void) => {
+  const listeners = keyListeners.get(key) ?? new Set<() => void>();
+  keyListeners.set(key, listeners);
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) {
+      keyListeners.delete(key);
+    }
+  };
+};
+
+function notifyKeyChanged(key: string) {
+  if (keyListeners.has(key)) {
+    // Let the provider finish activating its in-memory snapshot after the write.
+    setTimeout(() => keyListeners.get(key)?.forEach(listener => listener()), 0);
+  }
+}
+
 export const createProviderKvStore = (
   providerValue: string,
   sourceAuthor?: string,
@@ -54,8 +75,10 @@ export const createProviderKvStore = (
       }
     },
     set: async (key: string, value: unknown): Promise<void> => {
+      const scopedKey = storageKey(key);
       if (value === undefined) {
-        providerKvStorage.delete(storageKey(key));
+        providerKvStorage.delete(scopedKey);
+        notifyKeyChanged(scopedKey);
         return;
       }
       const serialized = JSON.stringify(value);
@@ -67,12 +90,14 @@ export const createProviderKvStore = (
           `Provider storage value exceeds ${MAX_VALUE_LENGTH} characters`,
         );
       }
-      providerKvStorage.setString(storageKey(key), serialized);
+      providerKvStorage.setString(scopedKey, serialized);
+      notifyKeyChanged(scopedKey);
     },
     delete: async (key: string): Promise<boolean> => {
       const scopedKey = storageKey(key);
       const existed = providerKvStorage.contains(scopedKey);
       providerKvStorage.delete(scopedKey);
+      notifyKeyChanged(scopedKey);
       return existed;
     },
     keys: async (): Promise<string[]> => {
@@ -85,7 +110,10 @@ export const createProviderKvStore = (
       const keys = await providerKvStorage.getKeys();
       keys
         .filter(key => key.startsWith(prefix))
-        .forEach(key => providerKvStorage.delete(key));
+        .forEach(key => {
+          providerKvStorage.delete(key);
+          notifyKeyChanged(key);
+        });
     },
   };
 };

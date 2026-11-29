@@ -1,6 +1,9 @@
 import {useQuery} from '@tanstack/react-query';
+import {useCallback, useSyncExternalStore} from 'react';
 import {providerManager} from '../services/ProviderManager';
 import {cacheStorage} from '../storage';
+import {providerKvStorage} from '../storage/StorageService';
+import {getProviderKvKey, subscribeProviderKvKey} from '../providers/providerKvStore';
 import {EpisodeLink, Info} from '../providers/types';
 import {extensionManager} from '../services';
 import i18n from '../../i18n';
@@ -34,6 +37,12 @@ import {
 } from '../services/animeMetadataSharing';
 
 const EPISODES_STALE_MS = 4 * 60 * 60 * 1000;
+const STREAMING_CATALOG_ACTIVE_KEY = 'streamingunity-catalog-v1:active';
+
+function readCatalogRevision(key?: string): string | undefined {
+  const revision = key && providerKvStorage.getObject<{revision?: string}>(key)?.revision;
+  return revision && /^[a-f0-9]{64}$/.test(revision) ? revision : undefined;
+}
 
 export const useEpisodes = (
   episodesLink: string | undefined,
@@ -42,12 +51,25 @@ export const useEpisodes = (
   contentInfo?: Info,
 ) => {
   const providerCacheScope = getProviderCacheScope(providerValue);
-  const providerVersion =
-    extensionManager.getProviderModules(providerValue)?.version || '';
+  const providerModule = extensionManager.getProviderModules(providerValue);
+  const providerVersion = providerModule?.version || '';
   const origin =
     providerValue === 'streamcenter' && episodesLink
       ? streamCenterEpisodesOrigin(episodesLink)
       : undefined;
+  const catalogKey = episodesLink && (
+    providerValue === 'streamingunity' || origin?.source === 'streamingunity'
+  )
+    ? getProviderKvKey(providerValue, STREAMING_CATALOG_ACTIVE_KEY, providerModule?.sourceAuthor)
+    : undefined;
+  const subscribe = useCallback(
+    (listener: () => void) => catalogKey && enabled
+      ? subscribeProviderKvKey(catalogKey, listener)
+      : () => {},
+    [catalogKey, enabled],
+  );
+  const getRevision = useCallback(() => readCatalogRevision(catalogKey), [catalogKey]);
+  const catalogRevision = useSyncExternalStore(subscribe, getRevision);
   const isIncrementalProvider =
     providerValue === 'animeunity' ||
     providerValue === 'streamingunity' ||
@@ -61,6 +83,14 @@ export const useEpisodes = (
       origin.source,
       origin.data.url,
     );
+    if (catalogRevision && own?.catalogRevision === catalogRevision &&
+        source?.catalogRevision !== catalogRevision) {
+      return own;
+    }
+    if (catalogRevision && source?.catalogRevision === catalogRevision &&
+        own?.catalogRevision !== catalogRevision) {
+      return {...source, value: wrapStreamCenterEpisodes(source.value, origin)};
+    }
     return source && (!own || source.updatedAt > own.updatedAt)
       ? {...source, value: wrapStreamCenterEpisodes(source.value, origin)}
       : own;
@@ -72,16 +102,22 @@ export const useEpisodes = (
   );
   const providerUpdated =
     !!installedRecord && installedRecord.providerVersion !== providerVersion;
-  const saveEpisodes = (episodes: EpisodeLink[]) => {
+  const saveEpisodes = (episodes: EpisodeLink[], revision?: string) => {
     if (!episodesLink) {return;}
-    writeSharedAnimeEpisodes(providerValue, episodesLink, episodes, providerVersion);
+    writeSharedAnimeEpisodes(providerValue, episodesLink, episodes, providerVersion, revision);
     if (origin?.source === 'streamingunity') {
+      const sourceModule = extensionManager.getProviderModules(origin.source);
+      const sourceRevision = readCatalogRevision(
+        getProviderKvKey(origin.source, STREAMING_CATALOG_ACTIVE_KEY, sourceModule?.sourceAuthor),
+      );
+      if (sourceRevision && sourceRevision !== revision) {return;}
       writeMetadata(
         'episodes',
         origin.source,
         origin.data.url,
         unwrapStreamCenterEpisodes(episodes),
-        extensionManager.getProviderModules(origin.source)?.version || '',
+        sourceModule?.version || '',
+        revision,
       );
     }
   };
@@ -94,6 +130,7 @@ export const useEpisodes = (
       episodesLink,
       providerValue,
       providerCacheScope,
+      ...(catalogKey ? [catalogRevision] : []),
     ],
     queryFn: async () => {
       if (!episodesLink || !providerValue || !enabled) {
@@ -113,11 +150,38 @@ export const useEpisodes = (
       }
 
       const durable = readDurableEpisodes();
+      const catalogUpdated = !!catalogRevision && durable?.catalogRevision !== catalogRevision;
+      if (catalogUpdated && durable) {
+        const detailed = await providerManager.getEpisodes({url: episodesLink, providerValue});
+        if (getRevision() !== catalogRevision) {
+          return durable.value;
+        }
+        if (!detailed.length) {
+          throw new Error('Incomplete refreshed episode list');
+        }
+        // The snapshot changed, so replace metadata for existing IDs too.
+        // Keep the same two checks before removing missing episodes.
+        const priorMissing = readMetadata<string[]>('episodeMissing', providerValue, episodesLink)?.value || [];
+        const reconciled = reconcileEpisodes(durable.value, detailed, priorMissing, episodeKey);
+        if (reconciled.missing.length) {
+          writeMetadata('episodeMissing', providerValue, episodesLink, reconciled.missing);
+        } else {
+          removeMetadata('episodeMissing', providerValue, episodesLink);
+        }
+        const refreshed = new Map(detailed.map(episode => [episodeKey(episode.link), episode]));
+        const episodes = reconciled.episodes.map(episode => refreshed.get(episodeKey(episode.link)) || episode);
+        writePersistedCache(cacheStorage, episodesCacheKey, episodes);
+        saveEpisodes(episodes, catalogRevision);
+        return episodes;
+      }
       if (isIncrementalProvider && durable && !providerUpdated) {
         const inventory = await providerManager.getEpisodeInventory({
           url: episodesLink,
           providerValue,
         });
+        if (getRevision() !== catalogRevision) {
+          return durable.value;
+        }
         if (inventory?.complete) {
           const priorMissing =
             readMetadata<string[]>(
@@ -165,7 +229,7 @@ export const useEpisodes = (
                     'episodes', 'animeunity', origin.data.url,
                   ))
               ) {
-                saveEpisodes(durable.value);
+                saveEpisodes(durable.value, durable.catalogRevision);
               }
             }
             return durable.value;
@@ -186,13 +250,16 @@ export const useEpisodes = (
             ) {
               throw new Error('Incomplete enriched episode response');
             }
+            if (getRevision() !== catalogRevision) {
+              return durable.value;
+            }
             nextEpisodes = nextEpisodes.map(
               episode =>
                 detailsByLink.get(episodeKey(episode.link)) || episode,
             );
           }
           writePersistedCache(cacheStorage, episodesCacheKey, nextEpisodes);
-          saveEpisodes(nextEpisodes);
+          saveEpisodes(nextEpisodes, durable.catalogRevision);
           return nextEpisodes;
         }
       }
@@ -203,9 +270,9 @@ export const useEpisodes = (
       });
 
       // Cache successful responses
-      if (episodes && episodes.length > 0 && episodesCacheKey) {
+      if (episodes && episodes.length > 0 && episodesCacheKey && getRevision() === catalogRevision) {
         writePersistedCache(cacheStorage, episodesCacheKey, episodes);
-        saveEpisodes(episodes);
+        saveEpisodes(episodes, catalogRevision);
       }
 
       return episodes || [];
@@ -251,7 +318,8 @@ export const useEpisodes = (
         ? (() => {
             const durable = readDurableEpisodes();
             if (durable) {
-              return origin || durable.providerVersion === providerVersion
+              return (!catalogRevision || durable.catalogRevision === catalogRevision) &&
+                (origin || durable.providerVersion === providerVersion)
                 ? durable.checkedAt
                 : 0;
             }
