@@ -1,12 +1,15 @@
 import React, {act} from 'react';
 import renderer from 'react-test-renderer';
-import {Text, TouchableOpacity} from 'react-native';
+import {AppState, Text, TouchableOpacity} from 'react-native';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import ScrollList from '../src/screens/ScrollList';
 import {providerManager} from '../src/lib/services/ProviderManager';
+import type {Post} from '../src/lib/providers/types';
 import ArchiveFilterModal from '../src/components/ArchiveFilterModal';
 import ProviderImage from '../src/components/ProviderImage';
 const mockNavigate = jest.fn();
+let mockFocused = true;
+const originalAppState = AppState.currentState;
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: require('react-native').View,
 }));
@@ -22,6 +25,7 @@ jest.mock('../src/lib/zustand/contentStore', () => ({
 }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({navigate: mockNavigate, goBack: jest.fn()}),
+  useIsFocused: () => mockFocused,
 }));
 jest.mock('../src/components/ArchiveFilterModal', () => () => null);
 jest.mock('../src/components/Skeleton', () => () => null);
@@ -56,9 +60,12 @@ describe('Catalog, archive and calendar presentation', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-11-30T10:00:00+01:00'));
+    mockFocused = true;
     jest.spyOn(console, 'error').mockImplementation(() => {});
   });
   afterEach(() => {
+    AppState.currentState = originalAppState;
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
@@ -168,14 +175,59 @@ describe('Catalog, archive and calendar presentation', () => {
         .findByProps({testID: 'catalog-viewport'})
         .props.onLayout({nativeEvent: {layout: {width: 1100}}});
     });
-    expect(tree.root.findAllByType(ProviderImage)).toHaveLength(8);
-    const days = tree.root
-      .findAllByType(Text)
-      .filter(x => ['Monday', 'Tuesday'].includes(x.props.children));
-    expect(days.map(x => x.props.children)).toEqual(['Monday', 'Tuesday']);
+    expect(tree.root.findAllByType(ProviderImage)).toHaveLength(7);
+    await act(async () => {
+      tree.root.findAllByType(TouchableOpacity)
+        .find(button => button.props.accessibilityLabel === 'Tuesday')!.props.onPress();
+    });
+    expect(tree.root.findAllByType(ProviderImage)).toHaveLength(1);
     expect(request.mock.calls.map(x => x[0].page)).toEqual([1, 1]);
     await act(async () => {
       tree.unmount();
     });
+  });
+
+  it('shows Rome dates and refreshes release badges without resetting the selected day', async () => {
+    AppState.currentState = 'active';
+    const release = (title: string, calendar: Partial<NonNullable<Post['calendar']>>): Post => ({
+      ...post, title, day: 'monday', calendar: {
+        releaseTime: '2026-11-29T23:30:00Z', airedEpisodes: [],
+        isAired: false, isNextAiring: false, isLate: false, isDailyRelease: false,
+        ...calendar,
+      },
+    });
+    const monday = release('Today release', {isNextAiring: true});
+    const tuesday = release('Following day', {releaseTime: '2026-12-01T15:30:00+01:00', isLate: true});
+    const undated = release('Undated release', {releaseTime: undefined});
+    request.mockResolvedValueOnce([tuesday, monday, undated]).mockResolvedValue([
+      {...tuesday, calendar: {...tuesday.calendar!, isLate: false, isAired: true}},
+      monday,
+      undated,
+    ]);
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(<ScrollList {...props('calendar')} />);
+    });
+    await flush();
+    const hasText = (value: string) => tree.root.findAllByType(Text).some(text => text.props.children === value);
+    const selectDay = (label: string) => tree.root.findAllByType(TouchableOpacity)
+      .find(button => button.props.accessibilityLabel === label)!.props.onPress();
+    expect(hasText('Today release')).toBe(true);
+    expect(hasText('00:30 · Calendar next')).toBe(true);
+    expect(hasText('Following day')).toBe(false);
+    await act(async () => selectDay('Tuesday 01/12'));
+    expect(hasText('15:30 · Calendar late')).toBe(true);
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => jest.advanceTimersByTime(60_000));
+    expect(hasText('15:30 · Calendar available')).toBe(true);
+    await act(async () => selectDay('Calendar undated'));
+    expect(hasText('Undated release')).toBe(true);
+    await act(async () => {
+      mockFocused = false;
+      tree.update(<ScrollList {...props('calendar')} />);
+    });
+    await act(async () => jest.advanceTimersByTime(120_000));
+    expect(request).toHaveBeenCalledTimes(2);
+    await act(async () => tree.unmount());
   });
 });

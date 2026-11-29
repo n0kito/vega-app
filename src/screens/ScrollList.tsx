@@ -1,5 +1,7 @@
 import {
-  SectionList,
+  AppState,
+  FlatList,
+  ScrollView,
   View,
   Text,
   TouchableOpacity,
@@ -11,7 +13,7 @@ import React, {useEffect, useMemo, useState, useRef} from 'react';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {HomeStackParamList, SearchStackParamList} from '../App';
 import {Post} from '../lib/providers/types';
-import {useNavigation} from '@react-navigation/native';
+import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import useContentStore from '../lib/zustand/contentStore';
 import {MaterialIcons} from '@expo/vector-icons';
@@ -35,65 +37,20 @@ import {
   hasActiveArchiveFilters,
   parseArchiveFilterSelection,
 } from '../lib/utils/archiveFilters';
+import {getCalendarDays, getCalendarRelease} from '../lib/utils/releaseCalendar';
 type Props = NativeStackScreenProps<HomeStackParamList, 'ScrollList'>;
-const CALENDAR_DAY_KEYS = [
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-  'sunday',
-  'undetermined',
-] as const;
-const CALENDAR_DAY_MAP: Record<string, (typeof CALENDAR_DAY_KEYS)[number]> = {
-  lunedì: 'monday',
-  martedì: 'tuesday',
-  mercoledì: 'wednesday',
-  giovedì: 'thursday',
-  venerdì: 'friday',
-  sabato: 'saturday',
-  domenica: 'sunday',
-  monday: 'monday',
-  tuesday: 'tuesday',
-  wednesday: 'wednesday',
-  thursday: 'thursday',
-  friday: 'friday',
-  saturday: 'saturday',
-  sunday: 'sunday',
-  undetermined: 'undetermined',
-};
-const CALENDAR_DAY_LABEL_KEYS: Record<
-  (typeof CALENDAR_DAY_KEYS)[number],
-  string
-> = {
-  monday: 'Monday',
-  tuesday: 'Tuesday',
-  wednesday: 'Wednesday',
-  thursday: 'Thursday',
-  friday: 'Friday',
-  saturday: 'Saturday',
-  sunday: 'Sunday',
-  undetermined: 'Undetermined',
-};
 const GRID_TITLE_LINES = 3;
-const calendarTime = new Intl.DateTimeFormat('it-IT', {
-  timeZone: 'Europe/Rome',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
-const calendarDateKey = new Intl.DateTimeFormat('it-IT', {
-  timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit',
-});
-
-function calendarTimestamp(post: Post): number | undefined {
-  const time = Date.parse(post.calendar?.releaseTime || '');
-  return Number.isFinite(time) ? time : undefined;
-}
+const CALENDAR_REFRESH_MS = 60_000;
+const CALENDAR_STATUS = {
+  next: {label: 'Calendar next', color: '#93C5FD', background: '#14283D'},
+  available: {label: 'Calendar available', color: '#86EFAC', background: '#132E22'},
+  late: {label: 'Calendar late', color: '#FCD34D', background: '#342614'},
+  paused: {label: 'Calendar paused', color: '#D1D5DB', background: '#262831'},
+};
 const ScrollList = ({route}: Props): React.ReactElement => {
   const {primary} = useThemeStore(state => state);
   const {t} = useTranslation();
+  const isFocused = useIsFocused();
   const navigation =
     useNavigation<NativeStackNavigationProp<SearchStackParamList>>();
   const [posts, setPosts] = useState<Post[]>([]);
@@ -136,42 +93,19 @@ const ScrollList = ({route}: Props): React.ReactElement => {
     settingsStorage.getListViewType(),
   );
   const isCalendarView = activeFilter === 'calendar' && !route.params.isSearch;
+  const [selectedDate, setSelectedDate] = useState<string>();
   // Add abort controller to cancel API requests when unmounting
   const abortController = useRef<AbortController | null>(null);
   const isMounted = useRef(true);
   const isLoadingMore = useRef(false);
-  const calendarDayOrder = CALENDAR_DAY_KEYS;
-  const calendarSections = useMemo(() => {
-    if (!isCalendarView) {
-      return [];
-    }
-    const grouped = new Map<(typeof CALENDAR_DAY_KEYS)[number], Post[]>();
-    posts.forEach(post => {
-      const rawDay = post.day?.trim().toLowerCase();
-      if (!rawDay) {
-        return;
-      }
-      const dayKey = CALENDAR_DAY_MAP[rawDay];
-      if (!dayKey) {
-        return;
-      }
-      const items = grouped.get(dayKey) || [];
-      items.push(post);
-      grouped.set(dayKey, items);
-    });
-    const dated = posts.some(post => post.calendar);
-    const order = dated ? [...grouped.keys()] : calendarDayOrder;
-    const today = calendarDateKey.format(new Date());
-    return order
-      .filter(dayKey => grouped.get(dayKey)?.length)
-      .map(dayKey => {
-        const data = grouped.get(dayKey) || [];
-        const time = data.map(calendarTimestamp).find(value => value !== undefined);
-        const date = time !== undefined ? calendarDateKey.format(time) : undefined;
-        const title = date === today ? t('Calendar today') : t(CALENDAR_DAY_LABEL_KEYS[dayKey]);
-        return {title: date ? `${title} · ${date}` : title, data};
-      });
-  }, [calendarDayOrder, isCalendarView, posts, t]);
+  const calendarDays = useMemo(
+    () => isCalendarView ? getCalendarDays(posts, Date.now()) : [],
+    [isCalendarView, posts],
+  );
+  const selectedDay = calendarDays.find(day => day.key === selectedDate)
+    ?? calendarDays.find(day => day.today)
+    ?? calendarDays[0];
+  const hasCalendarMetadata = isCalendarView && posts.some(post => post.calendar);
   const gridFallbackHorizontalPadding = 32;
   const gridMaxItemWidth = getHomeCardWidth(
     gridContainerWidth > 0 ? gridContainerWidth + 32 : windowWidth,
@@ -216,6 +150,60 @@ const ScrollList = ({route}: Props): React.ReactElement => {
     setPage(1);
     setIsEnd(false);
   }, [routeFilter]);
+  useEffect(() => {
+    setSelectedDate(undefined);
+  }, [routeFilter, effectiveProviderValue]);
+  useEffect(() => {
+    if (!isFocused || !hasCalendarMetadata || isLoading || searchError) {
+      return;
+    }
+
+    let controller: AbortController | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
+    const stop = () => {
+      clearTimeout(timer);
+      controller?.abort();
+      controller = undefined;
+    };
+    const schedule = () => {
+      if (disposed || (AppState.currentState && AppState.currentState !== 'active')) {
+        return;
+      }
+      timer = setTimeout(async () => {
+        const request = new AbortController();
+        controller = request;
+        try {
+          const updates = await providerManager.getPosts({
+            filter: 'calendar', page: 1, providerValue: effectiveProviderValue,
+            signal: request.signal,
+          });
+          if (!request.signal.aborted && updates.some(post => post.calendar)) {
+            setPosts(updates);
+          }
+        } catch (_) {
+          // Keep the visible calendar when a background refresh fails.
+        } finally {
+          if (controller === request) {
+            controller = undefined;
+            schedule();
+          }
+        }
+      }, CALENDAR_REFRESH_MS);
+    };
+    schedule();
+    const subscription = AppState.addEventListener('change', state => {
+      stop();
+      if (state === 'active') {
+        schedule();
+      }
+    });
+    return () => {
+      disposed = true;
+      subscription.remove();
+      stop();
+    };
+  }, [effectiveProviderValue, hasCalendarMetadata, isFocused, isLoading, searchError]);
   useEffect(() => {
     isMounted.current = true;
     return () => {
@@ -281,6 +269,9 @@ const ScrollList = ({route}: Props): React.ReactElement => {
           return;
         }
         setPosts(prev => {
+          if (isCalendarView) {
+            return newPosts;
+          }
           const combined = page === 1 ? newPosts : [...prev, ...newPosts];
           const unique = new Map<string, Post>();
           combined.forEach(item => {
@@ -318,6 +309,7 @@ const ScrollList = ({route}: Props): React.ReactElement => {
     activeFilter,
     effectiveProviderValue,
     filterSelection.random,
+    isCalendarView,
     page,
     route.params.isSearch,
     retryAttempt,
@@ -542,113 +534,129 @@ const ScrollList = ({route}: Props): React.ReactElement => {
           setGridContainerWidth(event.nativeEvent.layout.width)
         }>
         {isCalendarView ? (
-          <SectionList<Post[], {title: string}>
-            sections={!isLoading ? calendarSections.map(section => ({
-              title: section.title,
-              data: chunkPosts(section.data, gridColumns),
-            })) : []}
-            keyExtractor={(_, index) => String(index)}
-            stickySectionHeadersEnabled={false}
-            initialNumToRender={7}
-            windowSize={5}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{
-              paddingBottom: 24,
-              flexGrow: 1,
-            }}
-            ListHeaderComponent={isLoading ? (
-              <View className="flex flex-row flex-wrap justify-center items-center mb-16">
-                {renderSkeletons()}
-              </View>
-            ) : null}
-            renderSectionHeader={({section}) => (
-                  <Text
-                    className="text-xl font-bold mt-4 mb-2"
-                    style={{
-                      color: 'white',
-                      fontFamily: HOME_FONT.heading,
-                    }}>
-                    {section.title}
-                  </Text>
-            )}
-            renderItem={({item: row}) => (
-                      <View
-                        className="flex flex-row"
+          <>
+            {calendarDays.length > 0 && (
+              <View style={{paddingBottom: 8}}>
+                <ScrollView
+                  horizontal
+                  testID="calendar-day-tabs"
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{gap: 8, paddingVertical: 4}}>
+                  {calendarDays.map(day => {
+                    const selected = day.key === selectedDay?.key;
+                    const label = t(day.today ? 'Calendar today' : day.label);
+                    const shortLabel = day.date && !day.today ? label.slice(0, 3) : label;
+                    return (
+                      <TouchableOpacity
+                        key={day.key}
+                        testID={`calendar-day-${day.key}`}
+                        accessibilityRole="tab"
+                        accessibilityState={{selected}}
+                        accessibilityLabel={[label, day.date].filter(Boolean).join(' ')}
+                        onPress={() => setSelectedDate(day.key)}
                         style={{
-                          width: gridAvailableWidth,
+                          minHeight: 48,
+                          minWidth: 57,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          paddingHorizontal: 12,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: selected ? primary : '#272933',
+                          backgroundColor: selected ? '#21242d' : '#14151a',
                         }}>
-                        {row.map((item, index) => (
-                          <TouchableOpacity
-                            key={`${item.link}:${item.calendar?.releaseTime || ''}:${index}`}
-                            className="flex flex-col"
-                            style={gridItemWrapperStyle}
-                            onPress={() =>
-                              navigation.navigate('Info', {
-                                link: item.link,
-                                provider:
-                                  route.params.providerValue || provider.value,
-                                poster: item?.image,
-                                variants: item.variants,
-                                dubStatus: item.dubStatus,
-                                dubStatusKey: item.dubStatusKey,
-                              })
-                            }>
-                            <View className="relative">
-                              <ProviderImage
-                                uri={item.image}
-                                link={item.link}
-                                providerValue={
-                                  route.params.providerValue || provider.value
-                                }
-                                artworkHints={item.artworkHints}
-                                style={{
-                                  width: gridItemWidth,
-                                  height: gridItemHeight,
-                                }}
-                              />
-                              <PostBadges post={item} primary={primary} />
-                            </View>
-                            <Text
-                              className="text-white text-center text-xs"
-                              style={{
-                                width: gridTitleWidth,
-                                ...CATALOG_CARD_TITLE_STYLE,
-                              }}
-                              numberOfLines={GRID_TITLE_LINES}
-                              ellipsizeMode="tail">
-                              {item?.title}
-                            </Text>
-                            {item.calendar && (calendarTimestamp(item) !== undefined ||
-                              item.calendar.pausedUntil || item.calendar.isAired || item.calendar.isLate) && (
-                              <Text className="text-white text-center text-xs">
-                                {[
-                                  calendarTimestamp(item) !== undefined
-                                    ? calendarTime.format(calendarTimestamp(item)) : '',
-                                  item.calendar.pausedUntil ? t('Calendar paused')
-                                    : item.calendar.isAired ? t('Calendar aired')
-                                    : item.calendar.isLate ? t('Calendar late') : '',
-                                ].filter(Boolean).join(' · ')}
-                              </Text>
-                            )}
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-            )}
-            ListFooterComponent={renderError() || null}
-            ListEmptyComponent={!isLoading && !searchError ? (
-              <View
-                style={{
-                  flex: 1,
-                  padding: 24,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}>
-                <Text className="text-white text-center font-semibold text-lg">
-                  {t('No Content Found')}
-                </Text>
+                        <Text style={{color: '#fff', fontWeight: '700'}}>{shortLabel}</Text>
+                        {day.date && <Text style={{color: '#c8cbd4', fontSize: 11}}>{day.date}</Text>}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
               </View>
-            ) : null}
-          />
+            )}
+            <FlatList<Post[]>
+              key={selectedDay?.key}
+              data={!isLoading && selectedDay ? chunkPosts(selectedDay.posts, gridColumns) : []}
+              keyExtractor={(_, index) => String(index)}
+              initialNumToRender={7}
+              windowSize={5}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{paddingBottom: 24, flexGrow: 1}}
+              ListHeaderComponent={isLoading ? (
+                <View className="flex flex-row flex-wrap justify-center items-center mb-16">
+                  {renderSkeletons()}
+                </View>
+              ) : null}
+              renderItem={({item: row}) => (
+                <View className="flex flex-row" style={{width: gridAvailableWidth}}>
+                  {row.map((item, index) => {
+                    const {time, state} = getCalendarRelease(item);
+                    const status = state && CALENDAR_STATUS[state];
+                    return (
+                      <TouchableOpacity
+                        key={`${item.link}:${item.calendar?.releaseTime || ''}:${index}`}
+                        className="flex flex-col"
+                        style={gridItemWrapperStyle}
+                        onPress={() =>
+                          navigation.navigate('Info', {
+                            link: item.link,
+                            provider: effectiveProviderValue,
+                            poster: item.image,
+                            variants: item.variants,
+                            dubStatus: item.dubStatus,
+                            dubStatusKey: item.dubStatusKey,
+                          })
+                        }>
+                        <View className="relative">
+                          <ProviderImage
+                            uri={item.image}
+                            link={item.link}
+                            providerValue={effectiveProviderValue}
+                            artworkHints={item.artworkHints}
+                            style={{width: gridItemWidth, height: gridItemHeight}}
+                          />
+                          <PostBadges post={item} primary={primary} />
+                        </View>
+                        <Text
+                          className="text-white text-center text-xs"
+                          style={{width: gridTitleWidth, ...CATALOG_CARD_TITLE_STYLE}}
+                          numberOfLines={GRID_TITLE_LINES}
+                          ellipsizeMode="tail">
+                          {item.title}
+                        </Text>
+                        {(time || status) && (
+                          <View
+                            style={{
+                              maxWidth: gridItemWidth,
+                              paddingHorizontal: 6,
+                              paddingVertical: 4,
+                              borderRadius: 6,
+                              backgroundColor: status ? status.background : undefined,
+                            }}>
+                            <Text
+                              style={{
+                                color: status ? status.color : '#e0e1e5',
+                                fontSize: 11,
+                                textAlign: 'center',
+                              }}>
+                              {[time, status && t(status.label)].filter(Boolean).join(' · ')}
+                            </Text>
+                          </View>
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+              ListFooterComponent={renderError() || null}
+              ListEmptyComponent={!isLoading && !searchError ? (
+                <View style={{flex: 1, padding: 24, alignItems: 'center', justifyContent: 'center'}}>
+                  <Text className="text-white text-center font-semibold text-lg">
+                    {t(selectedDay ? 'Calendar no releases' : 'No Content Found')}
+                  </Text>
+                </View>
+              ) : null}
+            />
+          </>
         ) : (
           <FlashList
             estimatedItemSize={300}

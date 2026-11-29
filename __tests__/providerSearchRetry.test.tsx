@@ -20,6 +20,7 @@ jest.mock('../src/lib/zustand/contentStore', () => ({
 }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({navigate: jest.fn(), goBack: jest.fn()}),
+  useIsFocused: () => true,
 }));
 jest.mock('../src/components/ArchiveFilterModal', () => () => null);
 jest.mock('../src/components/Skeleton', () => () => null);
