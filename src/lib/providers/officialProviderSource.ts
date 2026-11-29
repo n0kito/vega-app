@@ -6,14 +6,14 @@ import type {
 export const OFFICIAL_PROVIDER_SOURCE: ProviderSource = {
   // The author also identifies existing settings, caches and selected providers.
   author: 'Nokitomo',
-  url: 'https://raw.githubusercontent.com/nokitom0/vega-providers/refs/heads/main',
+  url: 'https://raw.githubusercontent.com/n0kito/vega-providers/refs/heads/main',
   isDefault: true,
 };
 
 const legacySourceUrl =
-  /^https:\/\/raw\.githubusercontent\.com\/nokitomo\/vega-providers\/(?:refs\/heads\/)?main\/?$/i;
+  /^https:\/\/raw\.githubusercontent\.com\/nokitom[o0]\/vega-providers\/(?:refs\/heads\/)?main\/?$/i;
 const legacyIconUrl =
-  /^https:\/\/cdn\.jsdelivr\.net\/gh\/nokitomo\/vega-providers@main\/assets\//i;
+  /^https:\/\/cdn\.jsdelivr\.net\/gh\/nokitom[o0]\/vega-providers@main\/assets\//i;
 
 export const redirectOfficialProviderSource = <T extends {url: string}>(
   source: T,
@@ -34,7 +34,7 @@ export const redirectOfficialProvider = (
   }
   const icon = provider.icon?.replace(
     legacyIconUrl,
-    'https://cdn.jsdelivr.net/gh/nokitom0/vega-providers@main/assets/',
+    'https://cdn.jsdelivr.net/gh/n0kito/vega-providers@main/assets/',
   );
   return {...provider, source, icon};
 };

@@ -58,7 +58,7 @@ const useContentStore = create<Content>()(
     {
       name: 'content-storage',
       storage: createJSONStorage(() => storage as any), // Only persist certain fields
-      version: 1,
+      version: 2,
       migrate: persistedState => {
         const {provider, activeExtensionProvider} = persistedState as Partial<
           Pick<Content, 'provider' | 'activeExtensionProvider'>
