@@ -73,5 +73,10 @@ export function getCalendarRelease(post: Post) {
     : calendar?.isLate ? 'late'
     : calendar?.isNextAiring ? 'next'
     : undefined;
-  return {time: time === undefined ? undefined : timeFormat.format(time), state};
+  const pauseEnd = Date.parse(calendar?.pausedUntil || '');
+  return {
+    time: time === undefined ? undefined : timeFormat.format(time),
+    state,
+    pauseDate: Number.isFinite(pauseEnd) ? dateFormat.format(pauseEnd).slice(0, 5) : undefined,
+  };
 }

@@ -375,6 +375,7 @@
   "Calendar next": "In arrivo",
   "Calendar late": "In ritardo",
   "Calendar paused": "In pausa",
+  "Calendar paused until": "In pausa fino al {{date}}",
   "Calendar undated": "Senza data",
   "Calendar no releases": "Nessuna uscita per questo giorno",
   "Video": "Video",

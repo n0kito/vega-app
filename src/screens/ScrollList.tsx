@@ -2,6 +2,7 @@ import {
   AppState,
   FlatList,
   ScrollView,
+  StyleSheet,
   View,
   Text,
   TouchableOpacity,
@@ -589,8 +590,10 @@ const ScrollList = ({route}: Props): React.ReactElement => {
               renderItem={({item: row}) => (
                 <View className="flex flex-row" style={{width: gridAvailableWidth}}>
                   {row.map((item, index) => {
-                    const {time, state} = getCalendarRelease(item);
+                    const {time, state, pauseDate} = getCalendarRelease(item);
                     const status = state && CALENDAR_STATUS[state];
+                    const statusText = status && (pauseDate
+                      ? t('Calendar paused until', {date: pauseDate}) : t(status.label));
                     return (
                       <TouchableOpacity
                         key={`${item.link}:${item.calendar?.releaseTime || ''}:${index}`}
@@ -614,6 +617,13 @@ const ScrollList = ({route}: Props): React.ReactElement => {
                             artworkHints={item.artworkHints}
                             style={{width: gridItemWidth, height: gridItemHeight}}
                           />
+                          {state === 'paused' && (
+                            <View
+                              pointerEvents="none"
+                              testID="calendar-paused-poster-shade"
+                              style={[StyleSheet.absoluteFillObject, {backgroundColor: 'rgba(0, 0, 0, 0.45)'}]}
+                            />
+                          )}
                           <PostBadges post={item} primary={primary} />
                         </View>
                         <Text
@@ -623,6 +633,9 @@ const ScrollList = ({route}: Props): React.ReactElement => {
                           ellipsizeMode="tail">
                           {item.title}
                         </Text>
+                        {time && pauseDate && (
+                          <Text style={{color: '#e0e1e5', fontSize: 11, marginBottom: 4}}>{time}</Text>
+                        )}
                         {(time || status) && (
                           <View
                             style={{
@@ -638,7 +651,7 @@ const ScrollList = ({route}: Props): React.ReactElement => {
                                 fontSize: 11,
                                 textAlign: 'center',
                               }}>
-                              {[time, status && t(status.label)].filter(Boolean).join(' · ')}
+                              {[pauseDate ? undefined : time, statusText].filter(Boolean).join(' · ')}
                             </Text>
                           </View>
                         )}

@@ -41,7 +41,8 @@ jest.mock('@shopify/flash-list', () => ({
     ]),
 }));
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({t: (key: string) => key}),
+  useTranslation: () => ({t: (key: string, options?: {date?: string}) =>
+    options?.date ? `${key} ${options.date}` : key}),
 }));
 const request = jest.mocked(providerManager.getPosts);
 const props = (filter: string) =>
@@ -228,6 +229,34 @@ describe('Catalog, archive and calendar presentation', () => {
     });
     await act(async () => jest.advanceTimersByTime(120_000));
     expect(request).toHaveBeenCalledTimes(2);
+    await act(async () => tree.unmount());
+  });
+
+  it('shows the Rome pause-end date separately from release time and shades only the poster', async () => {
+    const calendar = {
+      releaseTime: '2026-11-30T16:00:00+01:00', pausedUntil: '2026-11-29T23:00:00Z',
+      airedEpisodes: [], isAired: false, isNextAiring: false, isLate: false, isDailyRelease: false,
+    };
+    request.mockResolvedValue([
+      {...post, title: 'Psyren', calendar},
+      {...post, title: 'Unknown pause date', link: '/unknown', calendar: {...calendar, pausedUntil: 'invalid'}},
+      {...post, title: 'Aired', link: '/aired', calendar: {...calendar, pausedUntil: undefined, isAired: true}},
+    ]);
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(<ScrollList {...props('calendar')} />);
+    });
+    await flush();
+    const texts = tree.root.findAllByType(Text).map(text => text.props.children);
+    expect(texts).toEqual(expect.arrayContaining([
+      '16:00', 'Calendar paused until 30/11', '16:00 · Calendar paused', '16:00 · Calendar available',
+    ]));
+    const shades = tree.root.findAllByProps({testID: 'calendar-paused-poster-shade'});
+    expect(shades.filter(node => typeof node.type === 'string')).toHaveLength(2);
+    const card = tree.root.findAllByType(TouchableOpacity).find(button =>
+      button.findAllByType(Text).some(text => text.props.children === 'Psyren'));
+    card!.props.onPress();
+    expect(mockNavigate).toHaveBeenCalledWith('Info', expect.objectContaining({link: post.link}));
     await act(async () => tree.unmount());
   });
 });

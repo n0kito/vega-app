@@ -7,6 +7,8 @@ giorno dalla barra orizzontale. AnimeUnity e StreamCenter mostrano gli orari
 forniti da CX nel fuso italiano, con appuntamenti SUB e ITA distinti e una voce
 **Senza data** per le uscite indeterminate. Le prossime uscite sono blu, gli episodi
 confermati disponibili sono verdi e quelli segnalati in ritardo sono ambra.
+Per le uscite in pausa il calendario attenua il poster e mostra la data di fine
+pausa, quando disponibile, separata dall'orario previsto dell'episodio.
 Il calendario con questi metadati aggiorna gli stati ogni minuto finché la
 schermata è attiva e l'app è in primo piano. I calendari precedenti continuano
 a funzionare con i soli giorni della settimana.
