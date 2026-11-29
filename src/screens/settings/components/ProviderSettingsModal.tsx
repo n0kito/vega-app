@@ -1,6 +1,8 @@
 import VegaModal from '../../../components/VegaModal';
+import Dropdown from '../../../components/VegaDropdown';
+import {VegaMenuHost, type VegaMenuHandle} from '../../../components/VegaMenu';
 import {settingsPresentation} from '../../../components/settingsPresentation';
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -39,6 +41,10 @@ const defaultsFor = (fields: SettingsField[]) =>
 const ProviderSettingsModal = ({visible, provider, onClose}: Props) => {
   const {t} = useTranslation();
   const insets = useSafeAreaInsets();
+  const menu = useRef<VegaMenuHandle>(null);
+  const [panelTop, setPanelTop] = useState(0);
+  const [footerHeight, setFooterHeight] = useState(60);
+  const panelPadding = Math.max(insets.bottom, 16) + 12;
   const {primary} = useThemeStore(state => state);
   const [fields, setFields] = useState<SettingsField[]>([]);
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -182,6 +188,26 @@ const ProviderSettingsModal = ({visible, provider, onClose}: Props) => {
       );
     }
 
+    if (field.type === 'select' && field.options.length > 4) {
+      return (
+        <View key={field.key} className={fieldContainer}>
+          <Text style={settingsPresentation.bold} className="text-white text-base font-semibold">
+            {field.label}
+          </Text>
+          {field.description ? (
+            <Text style={settingsPresentation.body} className="text-gray-400 text-sm mt-1">
+              {field.description}
+            </Text>
+          ) : null}
+          <View className="mt-3">
+            <Dropdown label={field.label} data={field.options}
+              value={typeof value === 'string' ? value : undefined}
+              onChange={option => updateValue(field.key, option.value)} />
+          </View>
+        </View>
+      );
+    }
+
     if (field.type === 'select' || field.type === 'multiselect') {
       const selected = Array.isArray(value) ? value : [];
       return (
@@ -209,6 +235,8 @@ const ProviderSettingsModal = ({visible, provider, onClose}: Props) => {
               return (
                 <TouchableOpacity
                   key={option.value}
+                  accessibilityRole={field.type === 'select' ? 'radio' : 'checkbox'}
+                  accessibilityState={{checked: isSelected}}
                   onPress={() => {
                     if (field.type === 'select') {
                       updateValue(field.key, option.value);
@@ -223,7 +251,9 @@ const ProviderSettingsModal = ({visible, provider, onClose}: Props) => {
                   }}
                   className="flex-row items-center rounded-lg px-3 py-2.5"
                   style={{
-                    backgroundColor: isSelected ? primary : '#262626',
+                    backgroundColor: '#202126',
+                    borderWidth: 1,
+                    borderColor: isSelected ? primary : '#383a43',
                   }}>
                   <MaterialCommunityIcons
                     name={
@@ -236,7 +266,7 @@ const ProviderSettingsModal = ({visible, provider, onClose}: Props) => {
                           : 'checkbox-blank-outline'
                     }
                     size={20}
-                    color="white"
+                    color={isSelected ? primary : '#c7c8ce'}
                   />
                   <Text
                     style={settingsPresentation.body}
@@ -324,14 +354,21 @@ const ProviderSettingsModal = ({visible, provider, onClose}: Props) => {
   }
 
   return (
-    <VegaModal transparent animationType="fade" visible onRequestClose={onClose}>
+    <VegaModal transparent animationType="fade" visible
+      onRequestClose={() => {
+        if (!menu.current?.dismiss()) {
+          onClose();
+        }
+      }}>
+      <VegaMenuHost ref={menu} top={Math.max(insets.top, panelTop)} bottom={panelPadding + footerHeight + 12} nativeDialog>
       <KeyboardAvoidingView
         behavior="padding"
         className="flex-1 justify-end bg-black/70">
         <Pressable className="flex-1" onPress={onClose} />
         <View
           className="bg-tertiary rounded-t-3xl px-5 pt-5 max-h-[88%] border-t border-gray-700"
-          style={{paddingBottom: Math.max(insets.bottom, 16) + 12}}>
+          onLayout={event => setPanelTop(event.nativeEvent.layout.y)}
+          style={{paddingBottom: panelPadding}}>
           <View className="flex-row items-center pb-4 border-b border-gray-700">
             <View className="flex-1">
               <Text
@@ -387,6 +424,8 @@ const ProviderSettingsModal = ({visible, provider, onClose}: Props) => {
             </Text>
           ) : (
             <ScrollView
+              onScrollBeginDrag={() => menu.current?.dismiss(false)}
+              onMomentumScrollBegin={() => menu.current?.dismiss(false)}
               className="mt-4"
               contentContainerStyle={{gap: 12, paddingBottom: 8}}
               keyboardShouldPersistTaps="handled">
@@ -394,7 +433,7 @@ const ProviderSettingsModal = ({visible, provider, onClose}: Props) => {
             </ScrollView>
           )}
 
-          <View className="flex-row gap-3 pt-4 border-t border-gray-700 mt-3">
+          <View onLayout={event => setFooterHeight(event.nativeEvent.layout.height)} className="flex-row gap-3 pt-4 border-t border-gray-700 mt-3">
             <TouchableOpacity
               disabled={loading || saving || fields.length === 0}
               onPress={handleReset}
@@ -431,6 +470,7 @@ const ProviderSettingsModal = ({visible, provider, onClose}: Props) => {
           </View>
         </View>
       </KeyboardAvoidingView>
+      </VegaMenuHost>
     </VegaModal>
   );
 };

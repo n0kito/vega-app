@@ -2,7 +2,7 @@ import React, {useEffect, useRef} from 'react';
 import {Animated, ScrollView, View} from 'react-native';
 
 // Keep the same component tree across rotation so season/search state survives.
-export default function InfoAdaptiveLayout({landscape, summary, children, tabs, footer, background, scrollY, toolbarHeight, refreshControl}: {
+export default function InfoAdaptiveLayout({landscape, summary, children, tabs, footer, background, scrollY, toolbarHeight, refreshControl, onScrollStart}: {
   landscape: boolean;
   summary: React.ReactNode;
   children: React.ReactNode;
@@ -12,6 +12,7 @@ export default function InfoAdaptiveLayout({landscape, summary, children, tabs, 
   scrollY: Animated.Value;
   toolbarHeight: number;
   refreshControl?: React.ComponentProps<typeof ScrollView>['refreshControl'];
+  onScrollStart?: () => void;
 }) {
   const pageRef = useRef<ScrollView>(null);
   const summaryRef = useRef<ScrollView>(null);
@@ -31,10 +32,12 @@ export default function InfoAdaptiveLayout({landscape, summary, children, tabs, 
     <Animated.ScrollView ref={pageRef} showsVerticalScrollIndicator={false} scrollEnabled={!landscape}
       contentContainerStyle={landscape ? {height: '100%'} : {flexGrow: 1}}
       onScroll={Animated.event([{nativeEvent: {contentOffset: {y: scrollY}}}], {useNativeDriver: true})}
+      onScrollBeginDrag={onScrollStart} onMomentumScrollBegin={onScrollStart}
       scrollEventThrottle={16} refreshControl={landscape ? undefined : refreshControl}>
       <View style={{flexDirection: landscape ? 'row' : 'column', flex: landscape ? 1 : undefined}}>
         <View style={{width: landscape ? '63%' : '100%'}}>
           <ScrollView ref={summaryRef} showsVerticalScrollIndicator={false} scrollEnabled={landscape} style={{flex: landscape ? 1 : undefined}}
+            onScrollBeginDrag={onScrollStart} onMomentumScrollBegin={onScrollStart}
             refreshControl={landscape ? refreshControl : undefined}>
             {landscape && background}
             {summary}

@@ -1,3 +1,4 @@
+import {VegaMenuHost, type VegaMenuHandle} from '../../components/VegaMenu';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {settingsPresentation} from '../../components/settingsPresentation';
 import {
@@ -8,7 +9,7 @@ import {
   TouchableOpacity,
   ToastAndroid,
 } from 'react-native';
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import useAdaptiveNavigation from '../../lib/hooks/useAdaptiveNavigation';
 import {settingsStorage} from '../../lib/storage';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -136,11 +137,16 @@ const Preferences = () => {
     settingsStorage.isTelemetryOptIn(),
   );
 
+  const menu = useRef<VegaMenuHandle>(null);
+
   return (
     <SafeAreaView
       edges={['top', 'left', 'right']}
       style={settingsPresentation.page}>
+      <VegaMenuHost ref={menu}>
       <ScrollView
+        onScrollBeginDrag={() => menu.current?.dismiss(false)}
+        onMomentumScrollBegin={() => menu.current?.dismiss(false)}
         className="w-full h-full bg-black"
         contentContainerStyle={{
           paddingBottom: 24,
@@ -168,31 +174,7 @@ const Preferences = () => {
                 </Text>
                 <View className="w-36">
                   <Dropdown
-                    selectedTextStyle={{
-                      color: 'white',
-                      fontSize: 14,
-                      fontWeight: '500',
-                    }}
-                    containerStyle={{
-                      backgroundColor: '#262626',
-                      borderRadius: 8,
-                      borderWidth: 0,
-                      marginTop: 4,
-                    }}
-                    itemTextStyle={{color: 'white'}}
-                    activeColor="#3A3A3A"
-                    itemContainerStyle={{
-                      backgroundColor: '#262626',
-                      borderWidth: 0,
-                    }}
-                    style={{
-                      backgroundColor: '#262626',
-                      borderWidth: 0,
-                    }}
-                    iconStyle={{tintColor: 'white'}}
-                    placeholderStyle={{color: 'white'}}
-                    labelField="label"
-                    valueField="value"
+                    label={t('App Language')}
                     data={languageOptions}
                     value={language}
                     onChange={item => {
@@ -267,37 +249,14 @@ const Preferences = () => {
                     </View>
                   ) : (
                     <Dropdown
-                      selectedTextStyle={{
-                        color: 'white',
-                        fontSize: 14,
-                        fontWeight: '500',
-                      }}
-                      containerStyle={{
-                        backgroundColor: '#262626',
-                        borderRadius: 8,
-                        borderWidth: 0,
-                        marginTop: 4,
-                      }}
-                      itemTextStyle={{color: 'white'}}
-                      activeColor="#3A3A3A"
-                      itemContainerStyle={{
-                        backgroundColor: '#262626',
-                        borderWidth: 0,
-                      }}
-                      style={{
-                        backgroundColor: '#262626',
-                        borderWidth: 0,
-                      }}
-                      iconStyle={{tintColor: 'white'}}
-                      placeholderStyle={{color: 'white'}}
-                      labelField="label"
-                      valueField="color"
+                      label={t('Theme')}
                       data={themes.map(theme => ({
                         ...theme,
                         label:
                           theme.name === 'Custom' ? t('Custom') : theme.name,
                       }))}
                       value={primary}
+                      getValue={item => item.color}
                       onChange={value => {
                         if (value.name === 'Custom') {
                           setCustom(true);
@@ -493,35 +452,7 @@ const Preferences = () => {
                 </Text>
                 <View className="w-44">
                   <Dropdown
-                    selectedTextStyle={{
-                      color: 'white',
-                      fontSize: 14,
-                      fontWeight: '500',
-                      textAlign: 'right',
-                    }}
-                    containerStyle={{
-                      backgroundColor: '#262626',
-                      borderRadius: 8,
-                      borderWidth: 0,
-                      marginTop: 4,
-                    }}
-                    itemTextStyle={{color: 'white'}}
-                    activeColor="#3A3A3A"
-                    itemContainerStyle={{
-                      backgroundColor: '#262626',
-                      borderWidth: 0,
-                    }}
-                    style={{
-                      backgroundColor: '#262626',
-                      borderWidth: 0,
-                      borderRadius: 8,
-                      paddingHorizontal: 10,
-                      paddingVertical: 6,
-                    }}
-                    iconStyle={{tintColor: 'white'}}
-                    placeholderStyle={{color: 'white'}}
-                    labelField="label"
-                    valueField="value"
+                    label={t('Cast Provider')}
                     data={castProviderOptions}
                     value={castProvider}
                     onChange={item => {
@@ -718,6 +649,7 @@ const Preferences = () => {
           <View className="h-16" />
         </View>
       </ScrollView>
+      </VegaMenuHost>
     </SafeAreaView>
   );
 };

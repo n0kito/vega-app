@@ -1,4 +1,4 @@
-import VegaModal from '../../components/VegaModal';
+import {VegaMenuHost, VegaMenuTrigger, type VegaMenuHandle} from '../../components/VegaMenu';
 import {
   Image,
   Text,
@@ -7,7 +7,6 @@ import {
   RefreshControl,
   Linking,
   TouchableOpacity,
-  Pressable,
   useWindowDimensions,
   Animated,
   ScrollView,
@@ -90,6 +89,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const {provider} = useContentStore(state => state);
   const {width: windowWidth, height: windowHeight} = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const menu = useRef<VegaMenuHandle>(null);
   const {isTabletDevice} = useAdaptiveNavigation();
   const [contentWidth, setContentWidth] = useState(windowWidth);
   const [contentHeight, setContentHeight] = useState(windowHeight);
@@ -181,16 +181,13 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   );
 
   // UI state
-  const [threeDotsMenuOpen, setThreeDotsMenuOpen] = useState(false);
   const [readMore, setReadMore] = useState(false);
   const [detailsShown, setDetailsShown] = useState(false);
-  const [menuPosition, setMenuPosition] = useState({top: -1000, right: 0});
   const [backgroundCandidateIndex, setBackgroundCandidateIndex] = useState(0);
   const [infoView, setInfoView] = useState<'episodes' | 'related'>('episodes');
   const [refreshing, setRefreshing] = useState(false);
   const [episodeRefreshVersion, setEpisodeRefreshVersion] = useState(0);
 
-  const threeDotsRef = useRef<any | null>(null);
   const attemptedArtworkRepairRef = useRef(new Set<string>());
 
   // Memoized values
@@ -214,23 +211,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   }, [activeLink]);
 
   // Memoized handlers
-  const openThreeDotsMenu = useCallback(() => {
-    if (threeDotsRef.current) {
-      threeDotsRef.current.measure(
-        (
-          x: number,
-          y: number,
-          width: number,
-          height: number,
-          pageX: number,
-          pageY: number,
-        ) => {
-          setMenuPosition({top: pageY - 35, right: 35});
-          setThreeDotsMenuOpen(true);
-        },
-      );
-    }
-  }, []);
 
   const providerTitle = useMemo(() => {
     if (info?.titleKey) {
@@ -820,6 +800,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
 
   return (
     <QueryErrorBoundary>
+      <VegaMenuHost ref={menu} top={insets.top}>
       <View
         className="h-full w-full"
         onLayout={event => {
@@ -862,6 +843,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             </View>
           </View>
           <InfoAdaptiveLayout landscape={tabletLandscape} scrollY={scrollY} toolbarHeight={insets.top + 56}
+            onScrollStart={() => menu.current?.dismiss(false)}
             refreshControl={<RefreshControl colors={[primary]} tintColor={primary} progressBackgroundColor="black" refreshing={refreshing} onRefresh={handleRefresh} />}
             tabs={(<View accessibilityRole="tablist" style={{backgroundColor: 'black', flexDirection: 'row', justifyContent: tabletLandscape ? 'center' : 'flex-start', borderBottomWidth: 1, borderBottomColor: '#23252b', marginBottom: 0}}>
                         {(['episodes', 'related'] as const).map(tab => (
@@ -1022,83 +1004,37 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                           onPress={() => Linking.openURL(trailerUrl)}
                         />
                       ) : null}
-                      <TouchableOpacity
-                        onPress={() => openThreeDotsMenu()}
-                        ref={threeDotsRef}>
-                        <MaterialCommunityIcons
-                          name="dots-vertical"
-                          size={25}
-                          color="rgb(156 163 175)"
-                        />
-                      </TouchableOpacity>
-                      {
-                        <VegaModal
-                          animationType="none"
-                          transparent={true}
-                          visible={threeDotsMenuOpen}
-                          onRequestClose={() => {
-                            setThreeDotsMenuOpen(false);
-                          }}>
-                          <Pressable
-                            onPress={() => setThreeDotsMenuOpen(false)}
-                            className="flex-1 bg-opacity-50">
-                            <View
-                              className="rounded-md p-2 w-48 bg-quaternary absolute right-10 top-[330px]"
-                              style={{
-                                top: menuPosition.top,
-                                right: menuPosition.right,
-                              }}>
-                              {/* open in web  */}
-                              <TouchableOpacity
-                                className="flex-row items-center gap-2"
-                                onPress={async () => {
-                                  setThreeDotsMenuOpen(false);
-                                  if (!USER_WEBVIEW_ENABLED) {
-                                    await Linking.openURL(
-                                      resolveWebViewLink(activeLink),
-                                    );
-                                    return;
-                                  }
-
-                                  navigation.navigate('Webview', {
-                                    link: activeLink,
-                                  });
-                                }}>
-                                <MaterialCommunityIcons
-                                  name="web"
-                                  size={21}
-                                  color="rgb(156 163 175)"
-                                />
-                                <Text className="text-white text-base">
-                                  {t('Open in Web')}
-                                </Text>
-                              </TouchableOpacity>
-                              {/* search */}
-                              <TouchableOpacity
-                                className="flex-row items-center gap-2 mt-1"
-                                onPress={async () => {
-                                  setThreeDotsMenuOpen(false);
-                                  //@ts-ignore
-                                  searchNavigation.navigate('SearchStack', {
-                                    screen: 'SearchResults',
-                                    params: {
-                                      filter: displayTitle,
-                                    },
-                                  });
-                                }}>
-                                <Ionicons
-                                  name="search"
-                                  size={21}
-                                  color="rgb(156 163 175)"
-                                />
-                                <Text className="text-white text-base">
-                                  {t('Search Title')}
-                                </Text>
-                              </TouchableOpacity>
-                            </View>
-                          </Pressable>
-                        </VegaModal>
-                      }
+                      <VegaMenuTrigger
+                        icon="ellipsis-vertical"
+                        label={t('More actions')}
+                        width={208}
+                        options={[
+                          {
+                            key: 'web',
+                            label: t('Open in Web'),
+                            icon: 'globe-outline',
+                            onPress: async () => {
+                              if (!USER_WEBVIEW_ENABLED) {
+                                await Linking.openURL(resolveWebViewLink(activeLink));
+                                return;
+                              }
+                              navigation.navigate('Webview', {link: activeLink});
+                            },
+                          },
+                          {
+                            key: 'search',
+                            label: t('Search Title'),
+                            icon: 'search-outline',
+                            onPress: () => {
+                              // @ts-ignore SearchStack is a sibling of the active stack.
+                              searchNavigation.navigate('SearchStack', {
+                                screen: 'SearchResults',
+                                params: {filter: displayTitle},
+                              });
+                            },
+                          },
+                        ]}
+                      />
                     </View>
                   </View>
                   <SkeletonLoader show={infoLoading} height={85} width={'100%'}>
@@ -1355,6 +1291,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           </InfoDialog>
         </View>
       </View>
+      </VegaMenuHost>
     </QueryErrorBoundary>
   );
 }

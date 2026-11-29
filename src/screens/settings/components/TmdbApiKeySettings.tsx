@@ -68,9 +68,9 @@ const TmdbApiKeySettings = ({primary}: {primary: string}) => {
               ? t('Enter a new key to replace the saved one')
               : t('Enter TMDB API key v3')
           }
-          placeholderTextColor="#888888"
+          placeholderTextColor="#a0a0a0"
           accessibilityLabel={t('TMDB API key')}
-          className="text-white bg-[#262626] rounded-lg px-3 py-3"
+          style={settingsPresentation.field}
         />
         <Text
           style={settingsPresentation.body}
@@ -81,11 +81,11 @@ const TmdbApiKeySettings = ({primary}: {primary: string}) => {
           <TouchableOpacity
             disabled={!keyInput.trim()}
             onPress={save}
-            className="rounded-lg px-4 py-3"
-            style={{
+            accessibilityRole="button"
+            style={[settingsPresentation.formButton, {
               backgroundColor: primary,
               opacity: keyInput.trim() ? 1 : 0.5,
-            }}>
+            }]}>
             <Text
               style={settingsPresentation.medium}
               className="text-white font-medium">
@@ -95,7 +95,9 @@ const TmdbApiKeySettings = ({primary}: {primary: string}) => {
           {configured ? (
             <TouchableOpacity
               onPress={remove}
-              className="bg-[#262626] rounded-lg px-4 py-3">
+              accessibilityRole="button"
+              className="bg-[#23252b]"
+              style={settingsPresentation.formButton}>
               <Text
                 style={settingsPresentation.medium}
                 className="text-white font-medium">

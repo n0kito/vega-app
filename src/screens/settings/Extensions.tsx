@@ -1,3 +1,4 @@
+import {VegaMenuHost} from '../../components/VegaMenu';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {settingsPresentation} from '../../components/settingsPresentation';
 import React, {useState, useEffect, useMemo} from 'react';
@@ -566,6 +567,7 @@ const Extensions = ({navigation}: Props) => {
     <SafeAreaView
       edges={['top', 'left', 'right']}
       style={settingsPresentation.page}>
+      <VegaMenuHost>
       <View className="flex-1 bg-black">
         <StatusBar backgroundColor="black" barStyle="light-content" />
         {/* Header */}
@@ -710,6 +712,7 @@ const Extensions = ({navigation}: Props) => {
           onClose={() => setSettingsProvider(null)}
         />
       </View>
+      </VegaMenuHost>
     </SafeAreaView>
   );
 };

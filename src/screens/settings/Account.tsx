@@ -163,8 +163,10 @@ const Account = ({}: Props): React.JSX.Element => {
                     autoCapitalize="none"
                     autoCorrect={false}
                     placeholder={t('Username or email')}
-                    placeholderTextColor="#777"
-                    className="mb-3 rounded-lg bg-[#262626] px-4 py-3 text-white"
+                    accessibilityLabel={t('Username or email')}
+                    placeholderTextColor="#a0a0a0"
+                    className="mb-3"
+                    style={settingsPresentation.field}
                   />
                   <TextInput
                     value={password}
@@ -172,15 +174,18 @@ const Account = ({}: Props): React.JSX.Element => {
                     editable={!loading}
                     secureTextEntry
                     placeholder={t('Password')}
-                    placeholderTextColor="#777"
-                    className="mb-4 rounded-lg bg-[#262626] px-4 py-3 text-white"
+                    accessibilityLabel={t('Password')}
+                    placeholderTextColor="#a0a0a0"
+                    className="mb-4"
+                    style={settingsPresentation.field}
                   />
                   <TouchableOpacity
-                    className="mb-3 min-h-12 items-center justify-center rounded-lg"
-                    style={{
+                    className="mb-3"
+                    accessibilityRole="button"
+                    style={[settingsPresentation.formButton, {
                       backgroundColor: primary,
                       opacity: loading ? 0.7 : 1,
-                    }}
+                    }]}
                     disabled={loading}
                     onPress={handleLogin}>
                     {loading ? (

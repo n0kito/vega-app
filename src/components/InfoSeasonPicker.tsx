@@ -43,9 +43,11 @@ export default function InfoSeasonPicker<T extends SeasonOption>({items, selecte
               const active = item.seasonValue === selected?.seasonValue;
               return <TouchableOpacity accessibilityRole="radio" accessibilityState={{selected: active}}
                 onPress={() => {onSelect(item); setOpen(false);}}
-                style={{minHeight: 64, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', gap: 16,
-                  borderBottomWidth: 1, borderBottomColor: '#23252b'}}>
-                <Text style={{flex: 1, color: active ? primary : 'white', fontFamily: HOME_FONT.medium, fontSize: 16}}>{item.displayTitle}</Text>
+                style={{minHeight: 56, paddingVertical: 12, paddingHorizontal: 12, flexDirection: 'row',
+                  alignItems: 'center', gap: 12, borderRadius: 6, marginBottom: 4, overflow: 'hidden'}}>
+                {active && <View pointerEvents="none" style={{position: 'absolute', top: 0, right: 0,
+                  bottom: 0, left: 0, backgroundColor: primary, opacity: 0.15}} />}
+                <Text style={{flex: 1, color: 'white', fontFamily: HOME_FONT.medium, fontSize: 16}}>{item.displayTitle}</Text>
                 {active ? <Ionicons name="checkmark" size={24} color={primary} /> : null}
               </TouchableOpacity>;
             }} />

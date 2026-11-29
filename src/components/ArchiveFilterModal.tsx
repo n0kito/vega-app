@@ -1,5 +1,6 @@
+import {VegaMenuHost, type VegaMenuHandle} from './VegaMenu';
 import VegaModal from './VegaModal';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ScrollView,
   Switch,
@@ -106,59 +107,45 @@ const ArchiveFilterModal = ({
           {t(labelKey)}
         </Text>
         <Dropdown
+          label={t(labelKey)}
           data={[{label: t('Any'), value: ''}, ...data]}
-          labelField="label"
-          valueField="value"
           value={draft[key] || ''}
           placeholder={t('Any')}
           onChange={item =>
             setDraft(current => ({...current, [key]: item.value || undefined}))
           }
-          style={{
-            backgroundColor: '#262626',
-            borderRadius: 0,
-            paddingHorizontal: 12,
-            minHeight: 44,
-          }}
-          containerStyle={{backgroundColor: '#262626', borderRadius: 0}}
-          selectedTextStyle={{
-            color: 'white',
-            fontFamily: HOME_FONT.regular,
-            fontSize: 14,
-          }}
-          placeholderStyle={{
-            color: '#a3a3a3',
-            fontFamily: HOME_FONT.regular,
-            fontSize: 14,
-          }}
-          itemTextStyle={{
-            color: 'white',
-            fontFamily: HOME_FONT.regular,
-            fontSize: 14,
-          }}
-          itemContainerStyle={{backgroundColor: '#262626'}}
-          activeColor="#3A3A3A"
-          iconStyle={{tintColor: 'white'}}
         />
       </View>
     );
   };
+
+  const menu = useRef<VegaMenuHandle>(null);
+  const [panelTop, setPanelTop] = useState(0);
+  const [footerHeight, setFooterHeight] = useState(44);
+  const panelPadding = Math.max(32, insets.bottom + 12);
 
   return (
     <VegaModal
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onClose}>
+      onRequestClose={() => {
+        if (!menu.current?.dismiss()) {
+          onClose();
+        }
+      }}>
+      <VegaMenuHost ref={menu} top={Math.max(insets.top, panelTop)}
+        bottom={panelPadding + footerHeight + 20} nativeDialog>
       <View className="flex-1 bg-black/80 justify-end">
         <View
           className="max-h-[90%] px-5 pt-5"
+          onLayout={event => setPanelTop(event.nativeEvent.layout.y)}
           style={{
             backgroundColor: '#23252b',
             width: '100%',
             maxWidth: 720,
             alignSelf: 'center',
-            paddingBottom: Math.max(32, insets.bottom + 12),
+            paddingBottom: panelPadding,
           }}>
           <View className="flex-row items-center justify-between mb-4">
             <Text
@@ -183,6 +170,8 @@ const ArchiveFilterModal = ({
             </TouchableOpacity>
           </View>
           <ScrollView
+            onScrollBeginDrag={() => menu.current?.dismiss(false)}
+            onMomentumScrollBegin={() => menu.current?.dismiss(false)}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             {filters.title ? (
@@ -215,9 +204,8 @@ const ArchiveFilterModal = ({
                   {t('Year')}
                 </Text>
                 <Dropdown
+                  label={t('Year')}
                   data={[{label: t('Any'), value: ''}, ...yearItems]}
-                  labelField="label"
-                  valueField="value"
                   value={draft.year || ''}
                   placeholder={t('Any')}
                   onChange={item =>
@@ -226,31 +214,6 @@ const ArchiveFilterModal = ({
                       year: item.value || undefined,
                     }))
                   }
-                  style={{
-                    backgroundColor: '#262626',
-                    borderRadius: 0,
-                    paddingHorizontal: 12,
-                    minHeight: 44,
-                  }}
-                  containerStyle={{backgroundColor: '#262626', borderRadius: 0}}
-                  selectedTextStyle={{
-                    color: 'white',
-                    fontFamily: HOME_FONT.regular,
-                    fontSize: 14,
-                  }}
-                  placeholderStyle={{
-                    color: '#a3a3a3',
-                    fontFamily: HOME_FONT.regular,
-                    fontSize: 14,
-                  }}
-                  itemTextStyle={{
-                    color: 'white',
-                    fontFamily: HOME_FONT.regular,
-                    fontSize: 14,
-                  }}
-                  itemContainerStyle={{backgroundColor: '#262626'}}
-                  activeColor="#3A3A3A"
-                  iconStyle={{tintColor: 'white'}}
                 />
               </View>
             )}
@@ -331,7 +294,7 @@ const ArchiveFilterModal = ({
               </View>
             ) : null}
           </ScrollView>
-          <View className="flex-row gap-3 mt-5">
+          <View onLayout={event => setFooterHeight(event.nativeEvent.layout.height)} className="flex-row gap-3 mt-5">
             <TouchableOpacity
               onPress={() => setDraft(createEmptyArchiveFilterSelection())}
               className="flex-1 bg-[#262626] py-3 items-center">
@@ -354,6 +317,7 @@ const ArchiveFilterModal = ({
           </View>
         </View>
       </View>
+      </VegaMenuHost>
     </VegaModal>
   );
 };

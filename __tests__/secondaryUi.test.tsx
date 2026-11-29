@@ -5,6 +5,7 @@ import {describe, it, expect, jest, beforeEach} from '@jest/globals';
 import Tutorial from '../src/components/Touturial';
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
+  NavigationContext: require('react').createContext(undefined),
   useNavigation: () => ({navigate: mockNavigate}),
   useFocusEffect: jest.fn(),
 }));

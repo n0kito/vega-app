@@ -15,7 +15,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {MaterialCommunityIcons, MaterialIcons} from '@expo/vector-icons';
+import {MaterialCommunityIcons} from '@expo/vector-icons';
 import Dropdown from '../../../components/VegaDropdown';
 import {useTranslation} from 'react-i18next';
 import {
@@ -47,7 +47,6 @@ const ProviderSourceManager = ({primary, visible, onSourceChanged}: Props) => {
   const {t} = useTranslation();
   const [sources, setSources] = useState<ProviderSource[]>([]);
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const [isDropdownFocused, setIsDropdownFocused] = useState(false);
   const [inputValue, setInputValue] = useState('');
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [dialogHeight, setDialogHeight] = useState(0);
@@ -232,89 +231,28 @@ const ProviderSourceManager = ({primary, visible, onSourceChanged}: Props) => {
           </View>
 
           <Dropdown
-            style={{minHeight: 34}}
-            data={dropdownData}
-            labelField="label"
-            valueField="value"
-            value={defaultSource?.author}
+            label={t('Provider Source')}
             placeholder={t('Select a provider source')}
-            placeholderStyle={{color: '#9CA3AF'}}
-            selectedTextStyle={{
-              color: 'white',
-              fontSize: 15,
-              fontWeight: '600',
+            data={dropdownData}
+            value={defaultSource?.author}
+            getDetail={item => item.url}
+            getTrailingAction={item => item.value === defaultSource?.author ? undefined : {
+              label: `${t('Remove source')} ${item.label}`,
+              onPress: () => handleRemoveSource(item.value),
             }}
-            containerStyle={{
-              backgroundColor: '#171717',
-              borderColor: '#2B2B2B',
-              borderWidth: 1,
-              borderRadius: 12,
-              overflow: 'hidden',
-            }}
-            activeColor="#262626"
-            itemContainerStyle={{backgroundColor: '#171717'}}
-            iconStyle={{width: 20, height: 20}}
-            onFocus={() => setIsDropdownFocused(true)}
-            onBlur={() => setIsDropdownFocused(false)}
-            backgroundColor="rgba(0,0,0,0)"
             onChange={item => {
-              const selected = sources.find(
-                source => source.author === item.value,
-              );
+              const selected = sources.find(source => source.author === item.value);
               if (selected) {
                 handleSelectSource(selected);
               }
-            }}
-            renderRightIcon={() => (
-              <MaterialIcons
-                name={isDropdownFocused ? 'expand-less' : 'expand-more'}
-                size={22}
-                color="#9CA3AF"
-              />
-            )}
-            renderItem={item => {
-              const isSelected = item.value === defaultSource?.author;
-              return (
-                <View className="px-4 py-3 border-b border-quaternary">
-                  <View className="flex-row items-center justify-between">
-                    <View className="flex-1 pr-2">
-                      <Text
-                        style={settingsPresentation.medium}
-                        className="text-white font-medium">
-                        {item.label}
-                      </Text>
-                      <Text
-                        style={settingsPresentation.body}
-                        className="text-gray-400 text-xs"
-                        numberOfLines={1}>
-                        {item.url}
-                      </Text>
-                    </View>
-                    {isSelected ? (
-                      <MaterialCommunityIcons
-                        name="check"
-                        size={20}
-                        color={primary}
-                      />
-                    ) : (
-                      <TouchableOpacity
-                        onPress={() => handleRemoveSource(item.value)}>
-                        <MaterialCommunityIcons
-                          name="trash-can-outline"
-                          size={20}
-                          color="#F87171"
-                        />
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                </View>
-              );
             }}
           />
         </View>
 
         <TouchableOpacity
-          className="w-11 h-11 rounded-none items-center justify-center"
+          accessibilityRole="button"
+          accessibilityLabel={t('Add Source')}
+          className="w-12 h-12 rounded-md items-center justify-center"
           style={{backgroundColor: primary}}
           onPress={() => setShowAddDialog(true)}>
           <MaterialCommunityIcons name="plus" size={24} color="white" />
@@ -353,7 +291,8 @@ const ProviderSourceManager = ({primary, visible, onSourceChanged}: Props) => {
                   numberOfLines={1}>
                   {t('Add Source')}
                 </Text>
-                <TouchableOpacity onPress={closeDialog}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Close')}
+                  disabled={isValidatingSource} onPress={closeDialog}>
                   <MaterialCommunityIcons
                     name="close"
                     size={22}
@@ -378,10 +317,10 @@ const ProviderSourceManager = ({primary, visible, onSourceChanged}: Props) => {
                 </Text>
               </Text>
               <TextInput
-                className="bg-quaternary rounded-lg px-4 text-white border border-gray-700 mt-3"
-                style={{minHeight: 52, textAlignVertical: 'center'}}
-                placeholder=" "
-                placeholderTextColor="#6B7280"
+                accessibilityLabel={t('Enter source name or url to add provider')}
+                className="mt-3"
+                style={settingsPresentation.field}
+                editable={!isValidatingSource}
                 value={inputValue}
                 onChangeText={setInputValue}
                 autoCapitalize="none"
@@ -390,9 +329,10 @@ const ProviderSourceManager = ({primary, visible, onSourceChanged}: Props) => {
               />
               <View className="flex-row gap-2 mt-3">
                 <TouchableOpacity
-                  className="flex-1 rounded-lg px-4 py-3 items-center bg-gray-700"
+                  className="flex-1 bg-[#23252b]"
+                  accessibilityRole="button"
                   disabled={isValidatingSource}
-                  style={{opacity: isValidatingSource ? 0.6 : 1}}
+                  style={[settingsPresentation.formButton, {opacity: isValidatingSource ? 0.6 : 1}]}
                   onPress={closeDialog}>
                   <Text
                     style={settingsPresentation.medium}
@@ -402,12 +342,13 @@ const ProviderSourceManager = ({primary, visible, onSourceChanged}: Props) => {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  className="flex-1 rounded-lg px-4 py-3 items-center"
+                  className="flex-1"
+                  accessibilityRole="button"
                   disabled={isValidatingSource}
-                  style={{
+                  style={[settingsPresentation.formButton, {
                     backgroundColor: primary,
                     opacity: isValidatingSource ? 0.7 : 1,
-                  }}
+                  }]}
                   onPress={handleConfirmAdd}>
                   {isValidatingSource ? (
                     <ActivityIndicator size="small" color="white" />

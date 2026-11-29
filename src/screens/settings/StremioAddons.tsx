@@ -113,7 +113,7 @@ export default function StremioAddons({
           <TextInput
             accessibilityLabel={t('addon.manifestUrl')}
             placeholder={t('addon.manifestUrl')}
-            placeholderTextColor="#999"
+            placeholderTextColor="#a0a0a0"
             value={url}
             editable={!busy}
             onChangeText={value => {
@@ -123,7 +123,7 @@ export default function StremioAddons({
             }}
             autoCapitalize="none"
             autoCorrect={false}
-            style={styles.input}
+            style={settingsPresentation.field}
           />
           {button(
             t('addon.inspect'),
@@ -313,14 +313,6 @@ const styles = StyleSheet.create({
     color: '#b6b6b6',
     fontSize: 13,
     lineHeight: 20,
-  },
-  input: {
-    ...settingsPresentation.body,
-    backgroundColor: '#222',
-    borderRadius: 10,
-    padding: 12,
-    minHeight: 48,
-    color: 'white',
   },
   action: {
     minHeight: 48,

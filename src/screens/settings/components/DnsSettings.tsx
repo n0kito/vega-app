@@ -358,35 +358,10 @@ const DnsSettings = ({primary}: DnsSettingsProps) => {
                 <ActivityIndicator color={primary} />
               ) : (
                 <Dropdown
-                  selectedTextStyle={{
-                    color: 'white',
-                    fontSize: 14,
-                    fontWeight: '500',
-                    textAlign: 'right',
-                  }}
-                  containerStyle={{
-                    backgroundColor: '#262626',
-                    borderRadius: 8,
-                    borderWidth: 0,
-                    marginTop: 4,
-                  }}
-                  itemTextStyle={{color: 'white'}}
-                  activeColor="#3A3A3A"
-                  itemContainerStyle={{backgroundColor: '#262626'}}
-                  style={{
-                    backgroundColor: '#262626',
-                    borderRadius: 8,
-                    paddingHorizontal: 10,
-                    paddingVertical: 8,
-                    opacity: isUpdating ? 0.6 : 1,
-                  }}
-                  iconStyle={{tintColor: 'white'}}
-                  placeholderStyle={{color: 'white'}}
-                  labelField="label"
-                  valueField="value"
+                  label={t('DNS over HTTPS')}
                   data={options}
                   value={selectedProviderId}
-                  disable={isUpdating}
+                  disabled={isUpdating}
                   onChange={item => {
                     handleProviderChange(item.value as DnsProviderId);
                   }}
