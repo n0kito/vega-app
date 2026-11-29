@@ -142,13 +142,11 @@ const Extensions = ({navigation}: Props) => {
       )?.modules.settings;
       return {
         ...provider,
-        hasSettings:
-          !usesAppTmdbApiKey(provider.value) &&
-          Boolean(
-            provider.hasSettings ||
+        hasSettings: Boolean(
+          provider.hasSettings ||
             manifestEntry?.hasSettings ||
-            cachedSettings,
-          ),
+            (cachedSettings && !usesAppTmdbApiKey(provider.value)),
+        ),
       };
     });
     const available = selectedAuthor

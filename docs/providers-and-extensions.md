@@ -29,6 +29,12 @@ Per ogni provider vengono scaricati file JS:
 - stream.js (obbligatorio)
 - catalog.js (obbligatorio)
 - episodes.js (opzionale)
+- settings.js (opzionale, schema delle impostazioni dedicate al provider)
+
+In Gestione provider, StreamingUnity e StreamCenter mostrano un ingranaggio
+per scegliere le dimensioni delle immagini TMDB. StreamCenter applica queste
+scelte alle schede di StreamingUnity. La chiave API TMDB si gestisce invece in
+Impostazioni > Preferenze > Metadati.
 
 Nota: per AnimeUnity, il campo `filter` del catalogo puo includere query params per i filtri archivio. I valori possono essere passati in inglese e vengono normalizzati dal provider.
 Esempi: `archive?order=rating`, `archive?type=tv&status=ongoing&genres=Action,Fantasy`.
