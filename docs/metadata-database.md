@@ -2,6 +2,11 @@
 
 Vega salva in `vega-metadata.db` (Expo SQLite) i risultati già ottenuti per AnimeUnity e StreamingUnity: sezioni della home, URL dei poster risolti, schede Info, metadati arricchiti, hero ed episodi con titoli, descrizioni e miniature. StreamCenter può riutilizzare le schede e gli episodi salvati dai due provider di origine; i link di riproduzione specifici di StreamCenter vengono ricostruiti al momento dell'uso. La cache precedente MMKV rimane leggibile per gli aggiornamenti da versioni precedenti.
 
+Il calendario AnimeUnity e quello di StreamCenter mostrano le date e gli orari
+forniti da CX nel fuso italiano. Gli appuntamenti SUB e ITA sono distinti e gli
+orari mancanti restano assenti. I provider con il vecchio formato continuano a
+mostrare le sole sezioni per giorno della settimana.
+
 I record non hanno una scadenza che li cancella. Fa eccezione l'uso dei poster preferiti delle card: un URL salvato viene riutilizzato solo entro 24 ore e con la stessa versione e revisione del provider. La UI mostra immediatamente gli altri dati salvati; una verifica leggera del catalogo o dell'inventario, quando dovuta, determina se aggiornare soltanto le parti cambiate. Gli episodi già noti conservano i metadati arricchiti e soltanto quelli nuovi passano nella catena di arricchimento. Una singola risposta incompleta non cancella episodi: la rimozione richiede due inventari completi concordi. Se la verifica fallisce, rimangono visibili i dati salvati e la riproduzione non viene bloccata.
 
 Quando cambia la versione del provider installato, la successiva apertura aggiorna integralmente la scheda o la stagione salvata una sola volta, per recepire eventuali cambiamenti nelle regole del provider. La versione di origine viene conservata anche nei record condivisi con StreamCenter.

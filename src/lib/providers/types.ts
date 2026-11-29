@@ -18,6 +18,16 @@ export interface Post {
   image: string;
   provider?: string;
   day?: string;
+  calendar?: {
+    releaseTime?: string;
+    nextEpisode?: string;
+    airedEpisodes: Array<{number: string; videos: Array<{id: number}>}>;
+    pausedUntil?: string;
+    isLate: boolean;
+    isAired: boolean;
+    isNextAiring: boolean;
+    isDailyRelease: boolean;
+  };
   episodeLabel?: string;
   episodeLabelKey?: string;
   episodeLabelParams?: I18nParams;
@@ -200,6 +210,14 @@ export interface Info {
 }
 // getEpisodeLinks
 export interface EpisodeLink {
+  animeunity?: {
+    groupId: number;
+    language: string;
+    languages: string[];
+    filler?: boolean;
+    hasTimestamps?: boolean;
+    notices?: unknown[];
+  };
   title: string;
   titleKey?: string;
   titleParams?: I18nParams;

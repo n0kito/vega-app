@@ -1,5 +1,5 @@
 import {
-  ScrollView,
+  SectionList,
   View,
   Text,
   TouchableOpacity,
@@ -77,6 +77,20 @@ const CALENDAR_DAY_LABEL_KEYS: Record<
   undetermined: 'Undetermined',
 };
 const GRID_TITLE_LINES = 3;
+const calendarTime = new Intl.DateTimeFormat('it-IT', {
+  timeZone: 'Europe/Rome',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+const calendarDateKey = new Intl.DateTimeFormat('it-IT', {
+  timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit',
+});
+
+function calendarTimestamp(post: Post): number | undefined {
+  const time = Date.parse(post.calendar?.releaseTime || '');
+  return Number.isFinite(time) ? time : undefined;
+}
 const ScrollList = ({route}: Props): React.ReactElement => {
   const {primary} = useThemeStore(state => state);
   const {t} = useTranslation();
@@ -131,7 +145,7 @@ const ScrollList = ({route}: Props): React.ReactElement => {
     if (!isCalendarView) {
       return [];
     }
-    const grouped = new Map<string, Post[]>();
+    const grouped = new Map<(typeof CALENDAR_DAY_KEYS)[number], Post[]>();
     posts.forEach(post => {
       const rawDay = post.day?.trim().toLowerCase();
       if (!rawDay) {
@@ -145,12 +159,18 @@ const ScrollList = ({route}: Props): React.ReactElement => {
       items.push(post);
       grouped.set(dayKey, items);
     });
-    return calendarDayOrder
+    const dated = posts.some(post => post.calendar);
+    const order = dated ? [...grouped.keys()] : calendarDayOrder;
+    const today = calendarDateKey.format(new Date());
+    return order
       .filter(dayKey => grouped.get(dayKey)?.length)
-      .map(dayKey => ({
-        title: t(CALENDAR_DAY_LABEL_KEYS[dayKey]),
-        data: grouped.get(dayKey) || [],
-      }));
+      .map(dayKey => {
+        const data = grouped.get(dayKey) || [];
+        const time = data.map(calendarTimestamp).find(value => value !== undefined);
+        const date = time !== undefined ? calendarDateKey.format(time) : undefined;
+        const title = date === today ? t('Calendar today') : t(CALENDAR_DAY_LABEL_KEYS[dayKey]);
+        return {title: date ? `${title} · ${date}` : title, data};
+      });
   }, [calendarDayOrder, isCalendarView, posts, t]);
   const gridFallbackHorizontalPadding = 32;
   const gridMaxItemWidth = getHomeCardWidth(
@@ -522,38 +542,44 @@ const ScrollList = ({route}: Props): React.ReactElement => {
           setGridContainerWidth(event.nativeEvent.layout.width)
         }>
         {isCalendarView ? (
-          <ScrollView
+          <SectionList<Post[], {title: string}>
+            sections={!isLoading ? calendarSections.map(section => ({
+              title: section.title,
+              data: chunkPosts(section.data, gridColumns),
+            })) : []}
+            keyExtractor={(_, index) => String(index)}
+            stickySectionHeadersEnabled={false}
+            initialNumToRender={7}
+            windowSize={5}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{
               paddingBottom: 24,
               flexGrow: 1,
-            }}>
-            {isLoading ? (
+            }}
+            ListHeaderComponent={isLoading ? (
               <View className="flex flex-row flex-wrap justify-center items-center mb-16">
                 {renderSkeletons()}
               </View>
-            ) : (
-              calendarSections.map(section => (
-                <View key={section.title} className="mb-6">
+            ) : null}
+            renderSectionHeader={({section}) => (
                   <Text
-                    className="text-xl font-bold mb-2"
+                    className="text-xl font-bold mt-4 mb-2"
                     style={{
                       color: 'white',
                       fontFamily: HOME_FONT.heading,
                     }}>
                     {section.title}
                   </Text>
-                  {chunkPosts(section.data, gridColumns).map(
-                    (row, rowIndex) => (
+            )}
+            renderItem={({item: row}) => (
                       <View
-                        key={`${section.title}-${rowIndex}`}
                         className="flex flex-row"
                         style={{
                           width: gridAvailableWidth,
                         }}>
-                        {row.map(item => (
+                        {row.map((item, index) => (
                           <TouchableOpacity
-                            key={item.link}
+                            key={`${item.link}:${item.calendar?.releaseTime || ''}:${index}`}
                             className="flex flex-col"
                             style={gridItemWrapperStyle}
                             onPress={() =>
@@ -592,16 +618,24 @@ const ScrollList = ({route}: Props): React.ReactElement => {
                               ellipsizeMode="tail">
                               {item?.title}
                             </Text>
+                            {item.calendar && (calendarTimestamp(item) !== undefined ||
+                              item.calendar.pausedUntil || item.calendar.isAired || item.calendar.isLate) && (
+                              <Text className="text-white text-center text-xs">
+                                {[
+                                  calendarTimestamp(item) !== undefined
+                                    ? calendarTime.format(calendarTimestamp(item)) : '',
+                                  item.calendar.pausedUntil ? t('Calendar paused')
+                                    : item.calendar.isAired ? t('Calendar aired')
+                                    : item.calendar.isLate ? t('Calendar late') : '',
+                                ].filter(Boolean).join(' · ')}
+                              </Text>
+                            )}
                           </TouchableOpacity>
                         ))}
                       </View>
-                    ),
-                  )}
-                </View>
-              ))
             )}
-            {renderError()}
-            {!isLoading && !searchError && calendarSections.length === 0 ? (
+            ListFooterComponent={renderError() || null}
+            ListEmptyComponent={!isLoading && !searchError ? (
               <View
                 style={{
                   flex: 1,
@@ -614,7 +648,7 @@ const ScrollList = ({route}: Props): React.ReactElement => {
                 </Text>
               </View>
             ) : null}
-          </ScrollView>
+          />
         ) : (
           <FlashList
             estimatedItemSize={300}
