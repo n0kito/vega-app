@@ -49,7 +49,7 @@ export const themes: {name: string; color: string}[] = [
   },
 ];
 
-export const GITHUB_APP_REPOSITORY = 'nokitom0/vega-app';
+export const GITHUB_APP_REPOSITORY = 'n0kito/vega-app';
 
 export const socialLinks = {
   github: `https://github.com/${GITHUB_APP_REPOSITORY}`,

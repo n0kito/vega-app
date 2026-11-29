@@ -111,7 +111,7 @@ File: app.config.js
 ## GitHub Stable Release (Android, manuale)
 
 - Workflow: `.github/workflows/android-release.yml`
-- Il controllo aggiornamenti in app legge le release stabili di `nokitom0/vega-app`. Le build precedenti al cambio di URL possono installare manualmente il primo APK firmato dalla nuova pagina Releases.
+- Il controllo aggiornamenti in app legge le release stabili di `n0kito/vega-app`. Le build precedenti al cambio di URL possono installare manualmente il primo APK firmato dalla nuova pagina Releases.
 - Trigger: `workflow_dispatch` da GitHub Actions.
 - Input richiesti:
   - `ref`: branch/ref da buildare (default `main`)

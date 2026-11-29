@@ -40,7 +40,7 @@ File: src/lib/services/UpdateProviders.ts
 
 ExtensionManager (src/lib/services/ExtensionManager.ts)
 
-- Gestisce sorgenti provider multiple, con sorgente ufficiale `nokitom0/vega-providers` creata automaticamente se non esiste configurazione locale.
+- Gestisce sorgenti provider multiple, con sorgente ufficiale `n0kito/vega-providers` creata automaticamente se non esiste configurazione locale.
 - Migra i provider installati legacy senza metadati `source` verso la sorgente di default.
 - Download moduli, cache per sorgente e modalita test.
 
