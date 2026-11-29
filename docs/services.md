@@ -64,11 +64,7 @@ File: src/lib/services/omdb.ts
 
 File: src/lib/services/animeMeta.ts
 
-- Integrazione con AniList (GraphQL) e fallback Jikan per metadata anime quando non c'e imdbId.
-
-File: src/lib/services/enhancedMeta.ts
-
-- Seleziona la fonte esterna (Cinemeta/Stremio o AniList/Jikan) in base agli ID disponibili.
+- Integrazione con AniList (GraphQL) e fallback Jikan tramite ID AniList o MAL. Cinemeta è una fonte che può essere usata dai provider. Le schermate Info e Home non la interrogano direttamente.
 
 ## Timestamp video e AnimeSkip
 

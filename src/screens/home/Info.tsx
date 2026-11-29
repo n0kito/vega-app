@@ -38,6 +38,7 @@ import {QueryErrorBoundary} from '../../components/ErrorBoundary';
 import SkeletonLoader from '../../components/Skeleton';
 import {useTranslation} from 'react-i18next';
 import {hasItaBadge} from '../../lib/utils/helpers';
+import {firstTrailerUrl} from '../../lib/utils/trailerUrl';
 import type {
   Info as ProviderInfo,
   PostVariant,
@@ -68,17 +69,6 @@ const PROVIDER_FIRST_TITLE_PROVIDERS = new Set([
   'streamingcommunity',
   'altadefinizionez',
 ]);
-
-const normalizeTrailerUrl = (value?: string): string => {
-  const normalized = String(value || '').trim();
-  if (!normalized) {
-    return '';
-  }
-  if (/^https?:\/\//i.test(normalized)) {
-    return normalized;
-  }
-  return `https://www.youtube.com/watch?v=${encodeURIComponent(normalized)}`;
-};
 
 export default function Info({route, navigation}: Props): React.JSX.Element {
   const searchNavigation =
@@ -270,14 +260,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     () => metadataProvider === 'streamingunity',
     [metadataProvider],
   );
-  const hasImdbMeta = useMemo(() => !!meta?.name, [meta?.name]);
-  const allowProviderMetadata = useMemo(
-    () =>
-      (metadataProvider !== 'altadefinizionez' &&
-        metadataProvider !== 'streamingunity') ||
-      !hasImdbMeta,
-    [metadataProvider, hasImdbMeta],
-  );
   const hasAnimeExternalIds = useMemo(
     () =>
       metadataProvider === 'animeunity' &&
@@ -285,14 +267,14 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     [animeExternalIds.anilistId, animeExternalIds.malId, metadataProvider],
   );
   const allowProviderStudio = useMemo(() => {
-    if (!allowProviderMetadata || !info?.studio) {
+    if (!info?.studio) {
       return false;
     }
     if (metadataProvider === 'animeunity') {
       return true;
     }
     return !hasAnimeExternalIds;
-  }, [allowProviderMetadata, info?.studio, metadataProvider, hasAnimeExternalIds]);
+  }, [info?.studio, metadataProvider, hasAnimeExternalIds]);
   const hasMetaYear = useMemo(
     () => meta?.year != null && String(meta.year).trim() !== '',
     [meta?.year],
@@ -314,24 +296,24 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     [meta?.cast],
   );
   const allowProviderYear = useMemo(
-    () => allowProviderMetadata && (!hasAnimeExternalIds || !hasMetaYear),
-    [allowProviderMetadata, hasAnimeExternalIds, hasMetaYear],
+    () => !hasAnimeExternalIds || !hasMetaYear,
+    [hasAnimeExternalIds, hasMetaYear],
   );
   const allowProviderRuntime = useMemo(
-    () => allowProviderMetadata && (!hasAnimeExternalIds || !hasMetaRuntime),
-    [allowProviderMetadata, hasAnimeExternalIds, hasMetaRuntime],
+    () => !hasAnimeExternalIds || !hasMetaRuntime,
+    [hasAnimeExternalIds, hasMetaRuntime],
   );
   const allowProviderRating = useMemo(
-    () => allowProviderMetadata && (!hasAnimeExternalIds || !hasMetaRating),
-    [allowProviderMetadata, hasAnimeExternalIds, hasMetaRating],
+    () => !hasAnimeExternalIds || !hasMetaRating,
+    [hasAnimeExternalIds, hasMetaRating],
   );
   const allowProviderGenres = useMemo(
-    () => allowProviderMetadata && (!hasAnimeExternalIds || !hasMetaGenres),
-    [allowProviderMetadata, hasAnimeExternalIds, hasMetaGenres],
+    () => !hasAnimeExternalIds || !hasMetaGenres,
+    [hasAnimeExternalIds, hasMetaGenres],
   );
   const allowProviderCast = useMemo(
-    () => allowProviderMetadata && (!hasAnimeExternalIds || !hasMetaCast),
-    [allowProviderMetadata, hasAnimeExternalIds, hasMetaCast],
+    () => !hasAnimeExternalIds || !hasMetaCast,
+    [hasAnimeExternalIds, hasMetaCast],
   );
   const synopsis = useMemo(() => {
     if (
@@ -348,7 +330,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
 
   const badgeYear = useMemo(() => {
     if (hasMetaYear) {
-      return meta.year;
+      return meta?.year;
     }
     if (isStreamingUnity) {
       return info?.year;
@@ -363,7 +345,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   ]);
   const badgeRuntime = useMemo(() => {
     if (hasMetaRuntime) {
-      return meta.runtime;
+      return meta?.runtime;
     }
     if (isStreamingUnity) {
       return info?.runtime;
@@ -456,18 +438,11 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     onExhausted: () => repairBrokenArtwork('logo'),
   });
 
-  const trailerUrl = useMemo(() => {
-    const providerTrailer = info?.trailers?.find(
-      (item: string) => !!item?.trim(),
-    );
-    if (providerTrailer) {
-      return normalizeTrailerUrl(providerTrailer);
-    }
-    const enhancedTrailer = meta?.trailers?.find(
-      (item: {source?: string}) => !!item?.source,
-    )?.source;
-    return normalizeTrailerUrl(enhancedTrailer);
-  }, [info?.trailers, meta?.trailers]);
+  const trailerUrl = useMemo(
+    () => firstTrailerUrl(info?.trailers) ||
+      firstTrailerUrl(meta?.trailers?.map(trailer => trailer.source)),
+    [info?.trailers, meta?.trailers],
+  );
 
   const handleBackgroundError = useCallback(
     (event: any) => {
@@ -590,7 +565,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   ]);
 
   const displayTags = useMemo(() => {
-    if (!allowProviderMetadata || !info?.tags || info.tags.length === 0) {
+    if (!info?.tags || info.tags.length === 0) {
       return [];
     }
     if (hasAnimeExternalIds) {
@@ -604,7 +579,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       return key ? t(key) : tag;
     });
   }, [
-    allowProviderMetadata,
     hasAnimeExternalIds,
     info?.tags,
     info?.tagKeys,
@@ -1224,17 +1198,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                 <View style={{padding: 24, gap: 16, width: '100%', maxWidth: isTabletDevice ? undefined : 840, alignSelf: 'center'}}>
                   <Text style={{color: 'white', fontFamily: HOME_FONT.heading, fontSize: 24}}>{displayTitle}</Text>
                   <Text style={{color: '#dadada', fontFamily: HOME_FONT.regular, fontSize: 16, lineHeight: 24}}>{synopsis}</Text>
-                  {/* Awards */}
-                  {meta?.awards && (
-                    <View className="mb-2 w-full flex-row items-baseline gap-2">
-                      <Text style={{color: 'white', fontFamily: HOME_FONT.bold, fontSize: 14}}>
-                        {t('Awards:')}
-                      </Text>
-                      <Text style={{flex: 1, color: '#dadada', fontFamily: HOME_FONT.regular, fontSize: 14}}>
-                        {meta.awards}
-                      </Text>
-                    </View>
-                  )}
                   {/* cast  */}
                   {hasCast && (
                     <View className="mb-2 w-full flex-row items-start gap-2">

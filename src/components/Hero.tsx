@@ -29,7 +29,6 @@ import RemoteLogo from './RemoteLogo';
 import type {ArtworkCandidates} from '../lib/services/artworkSelection';
 import {useLogoFallback} from '../lib/hooks/useLogoFallback';
 import {perfNow, perfTrace, startPerfNavigation} from '../lib/utils/perfTrace';
-import {getMetadataSourceProvider} from '../lib/services/streamCenterMetadata';
 import {getProviderCacheScope} from '../lib/utils/providerCacheScope';
 import {useReducedMotion} from '../lib/hooks/useReducedMotion';
 import HeroArtwork from './HeroArtwork';
@@ -70,10 +69,6 @@ const HeroCard = memo(
     const reportedReady = useRef(false);
     const {watchList, addItem, removeItem} = useWatchListStore();
     const isSaved = watchList.some(item => item.link === hero?.link);
-    const metadataProvider = getMetadataSourceProvider(
-      provider.value,
-      hero?.link || '',
-    );
 
     const navigation =
       useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
@@ -163,7 +158,9 @@ const HeroCard = memo(
       if (!heroData) {
         return [];
       }
-      const tags = (heroData.genre || heroData.tags || []) as string[];
+      const tags: string[] = heroData.tags?.length
+        ? heroData.tags
+        : heroData.genres || heroData.genre || [];
       const tagKeys = (heroData as {tagKeys?: Record<string, string>}).tagKeys;
       return tags.slice(0, 3).map(tag => {
         const key = tagKeys?.[tag];
@@ -173,9 +170,6 @@ const HeroCard = memo(
     const displayTitle = React.useMemo(() => {
       if (!heroData) {
         return '';
-      }
-      if (metadataProvider !== 'animeunity' && heroData.name) {
-        return heroData.name;
       }
       const titleKey = (
         heroData as {
@@ -194,7 +188,7 @@ const HeroCard = memo(
         );
       }
       return heroData.title || '';
-    }, [heroData, metadataProvider, t]);
+    }, [heroData, t]);
 
     const {
       uri: logoUri,

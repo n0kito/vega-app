@@ -3,10 +3,7 @@ import {useRef} from 'react';
 import {providerManager} from '../services/ProviderManager';
 import {cacheStorage} from '../storage';
 import i18n from '../../i18n';
-import {
-  buildEnhancedMetaKey,
-  fetchEnhancedMetadata,
-} from '../services/enhancedMeta';
+import {fetchAnimeMetadata} from '../services/animeMeta';
 import {
   buildProviderCacheKey,
   getProviderCacheScope,
@@ -39,7 +36,8 @@ import {
 } from '../services/animeMetadataSharing';
 
 const CONTENT_INFO_STALE_MS = 24 * 60 * 60 * 1000;
-const ENHANCED_META_STALE_MS = 24 * 60 * 60 * 1000;
+const ANIME_META_STALE_MS = 24 * 60 * 60 * 1000;
+type AnimeMetadata = Awaited<ReturnType<typeof fetchAnimeMetadata>>;
 
 const buildContentInfoCacheKey = (link: string, providerValue: string) => {
   if (!link) {
@@ -219,44 +217,25 @@ export const useContentInfo = (link: string, providerValue: string) => {
   };
 };
 
-// Hook for fetching enhanced metadata from Stremio
-export const useEnhancedMetadata = (
-  imdbId: string,
-  type: string,
+const useAnimeMetadata = (
   animeIds?: {malId?: number; anilistId?: number},
   providerValue?: string,
 ) => {
-  const metaKey = buildEnhancedMetaKey({
-    imdbId,
-    type,
-    malId: animeIds?.malId,
-    anilistId: animeIds?.anilistId,
-  });
+  const metaKey = animeIds?.anilistId
+    ? `anilist:${animeIds.anilistId}`
+    : animeIds?.malId
+      ? `mal:${animeIds.malId}`
+      : '';
 
   return useQuery({
     queryKey: ['enhancedMeta', metaKey],
     queryFn: async () => {
-      try {
-        if (!metaKey) {
-          return {};
-        }
-        if (imdbId && !type) {
-          throw new Error(i18n.t('Invalid imdbId or type'));
-        }
-      } catch (error) {
-        console.log('Error validating imdbId or type:', error);
+      if (!metaKey || !animeIds) {
         return {};
       }
-      const data = await fetchEnhancedMetadata({
-        imdbId,
-        type,
-        malId: animeIds?.malId,
-        anilistId: animeIds?.anilistId,
-      });
-      if (metaKey) {
-        writePersistedCache(cacheStorage, metaKey, data);
-        writeMetadata('enhancedMeta', '', metaKey, data);
-      }
+      const data = await fetchAnimeMetadata(animeIds);
+      writePersistedCache(cacheStorage, metaKey, data);
+      writeMetadata('enhancedMeta', '', metaKey, data);
       return data;
     },
     enabled: !!metaKey,
@@ -265,7 +244,7 @@ export const useEnhancedMetadata = (
       providerValue === 'streamingunity' ||
       providerValue === 'streamcenter'
         ? Infinity
-        : ENHANCED_META_STALE_MS,
+        : ANIME_META_STALE_MS,
     gcTime: 2 * 60 * 60 * 1000, // 2 hours
     retry: 1, // Don't retry too much for external API
     // Use cached data as initial data
@@ -274,14 +253,14 @@ export const useEnhancedMetadata = (
         return undefined;
       }
       return (
-        readMetadata<any>('enhancedMeta', '', metaKey)?.value ||
-        readPersistedCache<any>(cacheStorage, metaKey)?.value
+        readMetadata<AnimeMetadata>('enhancedMeta', '', metaKey)?.value ||
+        readPersistedCache<AnimeMetadata>(cacheStorage, metaKey)?.value
       );
     },
     initialDataUpdatedAt: () =>
       metaKey
-        ? readMetadata<any>('enhancedMeta', '', metaKey)?.updatedAt ||
-          readPersistedCache<any>(cacheStorage, metaKey)?.updatedAt
+        ? readMetadata<AnimeMetadata>('enhancedMeta', '', metaKey)?.updatedAt ||
+          readPersistedCache<AnimeMetadata>(cacheStorage, metaKey)?.updatedAt
         : undefined,
   });
 };
@@ -299,16 +278,10 @@ export const useContentDetails = (link: string, providerValue: string) => {
   } = useContentInfo(link, providerValue);
 
   const animeIds = info?.extra?.ids;
-  const allowExternalMeta =
-    metadataProvider !== 'animeunity' ||
-    !!animeIds?.malId ||
-    !!animeIds?.anilistId;
-  const preferAnimeMeta = metadataProvider === 'animeunity';
-  const externalImdbId =
-    allowExternalMeta && !preferAnimeMeta ? info?.imdbId || '' : '';
-  const externalType =
-    allowExternalMeta && !preferAnimeMeta ? info?.type || '' : '';
-  const externalAnimeIds = allowExternalMeta ? animeIds : undefined;
+  const externalAnimeIds =
+    metadataProvider === 'animeunity' || !info?.imdbId || !info.type
+      ? animeIds
+      : undefined;
 
   // Then, get enhanced metadata if external IDs are available
   const {
@@ -316,12 +289,7 @@ export const useContentDetails = (link: string, providerValue: string) => {
     isLoading: metaLoading,
     error: metaError,
     refetch: refetchMeta,
-  } = useEnhancedMetadata(
-    externalImdbId,
-    externalType,
-    externalAnimeIds,
-    providerValue,
-  );
+  } = useAnimeMetadata(externalAnimeIds, providerValue);
 
   const artworkSources = info?.extra?.artworkSources;
   const animeArtworkNeedsFallback =

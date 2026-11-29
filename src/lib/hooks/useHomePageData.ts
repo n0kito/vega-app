@@ -8,10 +8,6 @@ import {providerManager} from '../services/ProviderManager';
 import {queryClient} from '../client';
 import {Post} from '../providers/types';
 import {
-  buildEnhancedMetaKey,
-  fetchEnhancedMetadata,
-} from '../services/enhancedMeta';
-import {
   buildProviderCacheKey,
   getProviderCacheScope,
 } from '../utils/providerCacheScope';
@@ -53,20 +49,6 @@ const HOME_STALE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const HIDDEN_STREAMINGUNITY_TYPES = new Set(['movie', 'tv']);
 const HOME_CATEGORY_MAX_ITEMS = 30;
 const EMPTY_HOME_POSTS: Post[] = [];
-
-const buildHeroMetadataCacheKey = (
-  heroLink: string,
-  providerValue: string,
-  metadataProvider: string,
-) => {
-  if (!heroLink) {
-    return '';
-  }
-  const policyVersion = metadataProvider === STREAMINGUNITY_PROVIDER
-    ? 'catalogArtwork'
-    : providerValue === 'streamcenter' ? 'v3' : 'v2';
-  return buildProviderCacheKey(`heroMetadata:${policyVersion}`, providerValue, heroLink);
-};
 
 const shouldHideHomeCategory = (
   providerValue: string,
@@ -603,10 +585,11 @@ export const clearHeroCache = (providerValue?: string) => {
 // New hook for hero metadata with React Query
 export const useHeroMetadata = (heroLink: string, providerValue: string) => {
   const metadataProvider = getMetadataSourceProvider(providerValue, heroLink);
-  const cacheKey = buildHeroMetadataCacheKey(heroLink, providerValue, metadataProvider);
-  const metadataKind = metadataProvider === STREAMINGUNITY_PROVIDER
-    ? 'heroMetadata:catalogArtwork'
-    : providerValue === 'streamcenter' ? 'heroMetadata:sourceAware' : 'heroMetadata';
+  // Older hero entries can contain fields selected by the app's former Cinemeta enrichment.
+  const metadataKind = 'heroMetadata:providerPresentation';
+  const cacheKey = heroLink
+    ? buildProviderCacheKey(metadataKind, providerValue, heroLink)
+    : '';
   const providerCacheScope = getProviderCacheScope(providerValue);
 
   const queryKey = [metadataKind, heroLink, providerValue, providerCacheScope];
@@ -640,125 +623,44 @@ export const useHeroMetadata = (heroLink: string, providerValue: string) => {
         purpose: 'hero',
       });
 
-      const isMeaningfulValue = (value: unknown) => {
-        if (value == null) {
-          return false;
-        }
-        if (typeof value === 'string') {
-          return value.trim().length > 0;
-        }
-        if (Array.isArray(value)) {
-          return value.length > 0;
-        }
-        return true;
-      };
-
-      const mergeHeroMeta = (providerInfo: any, enhancedMeta: any) => {
-        const hasEnhancedMeta =
-          enhancedMeta && Object.keys(enhancedMeta).length > 0;
-        const merged = hasEnhancedMeta
-          ? {...providerInfo, ...enhancedMeta}
-          : {...providerInfo};
-        merged.extra = {
-          ...(enhancedMeta?.extra || {}),
-          ...(providerInfo?.extra || {}),
-        };
-        const pickValue = (primary: unknown, fallback: unknown) =>
-          isMeaningfulValue(primary) ? primary : fallback;
-
-        const artworkCandidates = selectArtworkCandidates({
-          providerValue: metadataProvider,
-          info: providerInfo,
-          enhanced: enhancedMeta,
-          activePoster: providerInfo.poster || providerInfo.image,
-        });
-        if (metadataProvider === 'animeunity') {
-          merged.heroArtworkOrigins = buildHeroArtworkOrigins(providerInfo, enhancedMeta?.banner);
-        }
-        merged.artworkCandidates = artworkCandidates;
-        merged.poster = artworkCandidates.poster[0];
-        merged.background = artworkCandidates.background[0];
-        merged.image = merged.background || merged.poster || providerInfo.image;
-        merged.year = pickValue(enhancedMeta?.year, providerInfo.year);
-        merged.runtime = pickValue(enhancedMeta?.runtime, providerInfo.runtime);
-        merged.imdbRating = pickValue(
-          enhancedMeta?.imdbRating,
-          providerInfo.rating,
-        );
-        merged.genres = pickValue(enhancedMeta?.genres, providerInfo.genres);
-        merged.cast = pickValue(enhancedMeta?.cast, providerInfo.cast);
-        merged.logo = artworkCandidates.logo[0];
-
-        const providerTags = Array.isArray(providerInfo?.tags)
-          ? providerInfo.tags
-          : [];
-        const enhancedTags = Array.isArray(enhancedMeta?.tags)
-          ? enhancedMeta.tags
-          : [];
-        const enhancedGenres = Array.isArray(enhancedMeta?.genres)
-          ? enhancedMeta.genres
-          : [];
-
-        if (providerTags.length > 0) {
-          merged.tags = providerTags;
-          merged.tagKeys = providerInfo.tagKeys;
-        } else if (enhancedTags.length > 0) {
-          merged.tags = enhancedTags;
-        } else if (enhancedGenres.length > 0) {
-          merged.tags = enhancedGenres;
-        }
-
-        if (!merged.tagKeys) {
-          merged.tagKeys = enhancedMeta?.tagKeys || providerInfo.tagKeys;
-        }
-
-        return merged;
-      };
-
-      const animeExternalIds = resolveAnimeExternalIds(info.extra?.ids);
-      const metaKey = buildEnhancedMetaKey({
-        imdbId: metadataProvider === 'animeunity' ? undefined : info.imdbId,
-        type: metadataProvider === 'animeunity' ? undefined : info.type,
-        malId: animeExternalIds.malId,
-        anilistId: animeExternalIds.anilistId,
-      });
-      const artworkSources = info?.extra?.artworkSources;
-      const needsAnimeArtworkFallback =
-        metadataProvider === 'animeunity' &&
-        shouldFetchAniListBanner({
-          anilistId: animeExternalIds.anilistId,
-          backgroundSource: artworkSources?.background,
-        });
-
+      const {anilistId} = resolveAnimeExternalIds(info.extra?.ids);
+      let banner: string | undefined;
+      let heroRefreshNeeded = false;
       if (
-        metaKey &&
-        (metadataProvider !== 'animeunity' || needsAnimeArtworkFallback)
+        metadataProvider === 'animeunity' &&
+        anilistId &&
+        shouldFetchAniListBanner({
+          anilistId,
+          backgroundSource: info.extra?.artworkSources?.background,
+        })
       ) {
-        let enhancedMeta;
         try {
-          enhancedMeta =
-            metadataProvider === 'animeunity'
-              ? {
-                  banner: await fetchAniListBanner(
-                    Number(animeExternalIds.anilistId),
-                  ),
-                }
-              : await fetchEnhancedMetadata({
-                  imdbId: info.imdbId,
-                  type: info.type,
-                  malId: animeExternalIds.malId,
-                  anilistId: animeExternalIds.anilistId,
-                });
+          banner = (await fetchAniListBanner(anilistId)) || undefined;
         } catch {
-          const merged = mergeHeroMeta(info, undefined);
-          return persistHero({...merged, heroRefreshNeeded: true});
-        }
-        if (enhancedMeta && Object.keys(enhancedMeta).length > 0) {
-          return persistHero(mergeHeroMeta(info, enhancedMeta));
+          heroRefreshNeeded = true;
         }
       }
-
-      return persistHero(mergeHeroMeta(info, undefined));
+      const artworkCandidates = selectArtworkCandidates({
+        providerValue: metadataProvider,
+        info,
+        enhanced: banner ? {banner} : undefined,
+        activePoster: info.poster || info.image,
+      });
+      const poster = artworkCandidates.poster[0];
+      const background = artworkCandidates.background[0];
+      return persistHero({
+        ...info,
+        artworkCandidates,
+        poster,
+        background,
+        image: background || poster || info.image,
+        logo: artworkCandidates.logo[0],
+        imdbRating: info.rating,
+        ...(metadataProvider === 'animeunity'
+          ? {heroArtworkOrigins: buildHeroArtworkOrigins(info, banner)}
+          : {}),
+        ...(heroRefreshNeeded ? {heroRefreshNeeded} : {}),
+      });
     },
     enabled: !!heroLink && !!providerValue,
     staleTime: query =>

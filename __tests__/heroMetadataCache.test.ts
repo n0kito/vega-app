@@ -5,7 +5,7 @@ let mockDurable: any;
 let mockLegacy: any;
 let mockPrevious: any;
 let mockInfo: any;
-let mockEnhancedError = false;
+const mockFetchBanner = jest.fn<(id: number) => Promise<string | undefined>>();
 const mockWrite = jest.fn();
 const mockWriteLegacy = jest.fn();
 jest.mock('@tanstack/react-query', () => ({useQuery: (options: any) => options}));
@@ -15,24 +15,22 @@ jest.mock('../src/lib/services/ProviderManager', () => ({providerManager: {
 jest.mock('../src/lib/storage', () => ({cacheStorage: {}}));
 jest.mock('../src/lib/client', () => ({queryClient: {getQueryData: () => mockPrevious}}));
 jest.mock('../src/lib/storage/MetadataDatabase', () => ({
-  readMetadata: () => mockDurable, writeMetadata: (...args: any[]) => mockWrite(...args),
+  readMetadata: (kind: string) =>
+    kind === 'heroMetadata:providerPresentation' ? mockDurable : undefined,
+  writeMetadata: (...args: any[]) => mockWrite(...args),
 }));
 jest.mock('../src/lib/utils/persistedCache', () => ({
-  readPersistedCache: () => mockLegacy,
+  readPersistedCache: (_storage: unknown, key: string) =>
+    key.startsWith('heroMetadata:providerPresentation:') ? mockLegacy : undefined,
   writePersistedCache: (...args: any[]) => mockWriteLegacy(...args),
 }));
 jest.mock('../src/lib/utils/providerCacheScope', () => ({
   getProviderCacheScope: (value: string) => value,
   buildProviderCacheKey: (...args: string[]) => args.join(':'),
 }));
-jest.mock('../src/lib/services/enhancedMeta', () => ({
-  buildEnhancedMetaKey: (info: any) => info.imdbId || '',
-  fetchEnhancedMetadata: async () => {
-    if (mockEnhancedError) {throw new Error('network');}
-    return {name: 'Enhanced name', genres: ['Enhanced genre'], logo: 'enhanced-logo'};
-  },
+jest.mock('../src/lib/services/animeMeta', () => ({
+  fetchAniListBanner: (id: number) => mockFetchBanner(id),
 }));
-jest.mock('../src/lib/services/animeMeta', () => ({fetchAniListBanner: jest.fn()}));
 jest.mock('../src/i18n', () => ({__esModule: true, default: {t: (key: string) => key}}));
 
 const options = () => useHeroMetadata('/titles/1', 'streamingunity') as unknown as {
@@ -49,7 +47,7 @@ beforeEach(() => {
   mockLegacy = undefined;
   mockPrevious = undefined;
   mockInfo = {...complete};
-  mockEnhancedError = false;
+  mockFetchBanner.mockReset();
   mockWrite.mockClear();
   mockWriteLegacy.mockClear();
 });
@@ -79,20 +77,31 @@ describe('hero cache recovery', () => {
     expect(mockWrite).not.toHaveBeenCalled();
   });
   it('persists eligible metadata and keeps provider tag and artwork priorities', async () => {
-    mockInfo = {...complete, imdbId: 'tt123', type: 'series'};
+    mockInfo = {...complete, imdbId: 'tt123', type: 'series', runtime: '56 min',
+      trailers: ['https://www.youtube.com/watch?v=on7JBj3WPww']};
     const value = await options().queryFn();
     expect(value.tags).toEqual(complete.tags);
     expect(value.background).toBe('background');
+    expect(value.logo).toBe('logo');
+    expect(value.runtime).toBe('56 min');
+    expect(value.trailers).toEqual(mockInfo.trailers);
+    expect(mockFetchBanner).not.toHaveBeenCalled();
     expect(mockWrite).toHaveBeenCalledTimes(1);
     expect(mockWriteLegacy).toHaveBeenCalledTimes(1);
   });
-  it('keeps the existing provider fallback on enrichment failure, with bounded freshness', async () => {
-    mockInfo = {...complete, imdbId: 'tt123', type: 'series'};
-    mockEnhancedError = true;
-    const value = await options().queryFn();
+  it('keeps provider data on AniList banner failure, with bounded freshness', async () => {
+    mockInfo = {...complete, extra: {ids: {anilistId: 42}}};
+    mockFetchBanner.mockRejectedValue(new Error('network'));
+    const query = useHeroMetadata('/anime/1', 'animeunity') as unknown as ReturnType<typeof options>;
+    const value = await query.queryFn();
+    expect(mockFetchBanner).toHaveBeenCalledWith(42);
     expect(value.title).toBe('Title');
     expect(value.heroRefreshNeeded).toBe(true);
     expect(options().staleTime({state: {data: value}})).toBe(300000);
+  });
+  it('uses a separate cache namespace from the old Cinemeta merge', () => {
+    const query = options() as ReturnType<typeof options> & {queryKey: string[]};
+    expect(query.queryKey[0]).toBe('heroMetadata:providerPresentation');
   });
   it('uses finite freshness even for rich data and does not require a logo', async () => {
     mockInfo = {...complete, logo: undefined};
