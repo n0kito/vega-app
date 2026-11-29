@@ -91,7 +91,8 @@ export const selectArtworkCandidates = ({
     };
   }
 
-  const logoSource = info?.extra?.artworkSources?.logo;
+  const artworkSources = info?.extra?.artworkSources;
+  const logoSource = artworkSources?.logo;
   const providerCandidates = info?.extra?.artworkCandidates;
   const explicitLogoCandidates = providerCandidates?.logo || [];
   const logo = explicitLogoCandidates.length
@@ -115,8 +116,14 @@ export const selectArtworkCandidates = ({
   );
 
   return {
-    logo,
+    logo: uniqueUrls(
+      ...urlsForSources(explicitLogoCandidates, ['catalog']),
+      logoSource === 'catalog' ? info?.logo : undefined,
+      ...logo,
+    ),
     poster: uniqueUrls(
+      ...urlsForSources(providerCandidates?.poster, ['catalog']),
+      artworkSources?.poster === 'catalog' ? info?.poster : undefined,
       ...explicitPosterCandidates,
       info?.poster,
       activePoster,
@@ -124,6 +131,8 @@ export const selectArtworkCandidates = ({
       enhanced?.poster,
     ),
     background: uniqueUrls(
+      ...urlsForSources(providerCandidates?.background, ['catalog']),
+      artworkSources?.background === 'catalog' ? info?.background : undefined,
       ...explicitBackgroundCandidates,
       info?.background,
       enhanced?.background,

@@ -95,6 +95,7 @@ export interface Stream {
 
 // getInfo
 export type ArtworkSource =
+  | 'catalog'
   | 'tmdb'
   | 'cinemeta'
   | 'provider'
