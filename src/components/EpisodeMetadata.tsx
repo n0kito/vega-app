@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import React, {memo, useEffect, useMemo, useState} from 'react';
 import {Image, Text, View} from 'react-native';
 import {HOME_FONT} from './homePresentation';
+import {useProviderArtworkRecovery} from '../lib/hooks/useProviderArtworkRecovery';
 
 interface EpisodeMetadataProps {
   title: string;
@@ -12,6 +13,7 @@ interface EpisodeMetadataProps {
   fallbackThumbnail?: string;
   reserveThumbnail?: boolean;
   accentColor: string;
+  thumbnailRecovery?: {link: string; seasonNumber: number; episodeNumber: number};
 }
 
 const normalizeOptionalText = (value?: string) => {
@@ -28,6 +30,7 @@ const EpisodeMetadata = ({
   fallbackThumbnail,
   reserveThumbnail = false,
   accentColor,
+  thumbnailRecovery,
 }: EpisodeMetadataProps): React.JSX.Element => {
   const [failedThumbnails, setFailedThumbnails] = useState<string[]>([]);
   const normalizedThumbnail = useMemo(
@@ -48,8 +51,18 @@ const EpisodeMetadata = ({
     setFailedThumbnails([]);
   }, [normalizedThumbnail, fallbackThumbnail]);
 
-  const displayedThumbnail = [normalizedThumbnail, normalizeOptionalText(fallbackThumbnail)]
+  const providerThumbnail = useProviderArtworkRecovery({
+    enabled: !!thumbnailRecovery,
+    link: thumbnailRecovery?.link,
+    seasonNumber: thumbnailRecovery?.seasonNumber,
+    episodeNumber: thumbnailRecovery?.episodeNumber,
+    field: 'thumbnail',
+    candidates: [normalizedThumbnail],
+    fallback: [normalizeOptionalText(fallbackThumbnail)],
+  });
+  const existingThumbnail = [normalizedThumbnail, normalizeOptionalText(fallbackThumbnail)]
     .find(uri => uri && !failedThumbnails.includes(uri));
+  const displayedThumbnail = thumbnailRecovery ? providerThumbnail.uri : existingThumbnail;
   const showThumbnail = !!displayedThumbnail;
 
   return (
@@ -60,7 +73,9 @@ const EpisodeMetadata = ({
             source={{uri: displayedThumbnail}}
             className="h-full w-full"
             resizeMode="cover"
-            onError={() => {if (displayedThumbnail) {setFailedThumbnails(previous => [...previous, displayedThumbnail]);}}}
+            onError={thumbnailRecovery ? providerThumbnail.onError : () => {
+              if (displayedThumbnail) {setFailedThumbnails(previous => [...previous, displayedThumbnail]);}
+            }}
           />}
           <View style={{position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.25)'}}>
             <Ionicons name="play-circle" size={30} color={accentColor} />

@@ -4,6 +4,8 @@ import React, {act} from 'react';
 import {Image} from 'react-native';
 import renderer from 'react-test-renderer';
 import ProviderImage from '../src/components/ProviderImage';
+import EpisodeMetadata from '../src/components/EpisodeMetadata';
+import {providerManager} from '../src/lib/services/ProviderManager';
 import {
   getCachedProviderPoster,
   resolveProviderPoster,
@@ -16,9 +18,14 @@ jest.mock('../src/lib/services/ProviderArtwork', () => ({
   getCachedProviderPoster: jest.fn(),
   resolveProviderPoster: jest.fn(),
 }));
+jest.mock('../src/lib/services/ProviderManager', () => ({
+  providerManager: {getArtwork: jest.fn(), getEpisodeThumbnail: jest.fn()},
+}));
 
 const getCachedPosterMock = jest.mocked(getCachedProviderPoster);
 const resolvePosterMock = jest.mocked(resolveProviderPoster);
+const artworkMock = jest.mocked(providerManager.getArtwork);
+const episodeThumbnailMock = jest.mocked(providerManager.getEpisodeThumbnail);
 
 const props = {
   uri: 'https://animeunity.example/catalog.jpg',
@@ -30,6 +37,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   getCachedPosterMock.mockReturnValue(undefined);
   resolvePosterMock.mockResolvedValue(undefined);
+  artworkMock.mockReset().mockResolvedValue({});
+  episodeThumbnailMock.mockReset().mockResolvedValue(undefined);
 });
 
 it('shows the cached preferred poster immediately and does not remount for the same URL', async () => {
@@ -232,5 +241,61 @@ it('uses the catalog image after a cached lookup found no preferred poster', asy
   });
   expect(component.root.findByType(Image).props.source.uri).toBe(props.uri);
 
+  await act(async () => component.unmount());
+});
+
+it('uses the AltadefinizioneZ poster first and excludes each failing URL in order', async () => {
+  const tmdb = 'https://image.tmdb.org/poster.jpg';
+  const tvdb = 'https://artworks.thetvdb.com/poster.jpg';
+  artworkMock.mockResolvedValueOnce({poster: tmdb}).mockResolvedValueOnce({poster: tvdb});
+  const link = '/titles/7-example.html';
+  let component!: renderer.ReactTestRenderer;
+  await act(async () => {
+    component = renderer.create(<ProviderImage {...props} providerValue="altadefinizionez" link={link} />);
+  });
+  expect(component.root.findByType(Image).props.source.uri).toBe(props.uri);
+  expect(artworkMock).not.toHaveBeenCalled();
+  const fail = async () => act(async () => {
+    component.root.findByType(Image).props.onError({nativeEvent: {error: '404'}});
+  });
+  await fail();
+  expect(artworkMock).toHaveBeenLastCalledWith({provider: 'altadefinizionez', link, fields: ['poster'], failedUrls: [props.uri]});
+  expect(component.root.findByType(Image).props.source.uri).toBe(tmdb);
+  await fail();
+  expect(artworkMock).toHaveBeenLastCalledWith({provider: 'altadefinizionez', link, fields: ['poster'], failedUrls: [props.uri, tmdb]});
+  expect(component.root.findByType(Image).props.source.uri).toBe(tvdb);
+  await act(async () => component.unmount());
+});
+
+it('ignores a delayed AltadefinizioneZ poster from a reused cell', async () => {
+  let resolve!: (value: {poster: string}) => void;
+  artworkMock.mockReturnValueOnce(new Promise(done => {resolve = done;}));
+  let component!: renderer.ReactTestRenderer;
+  await act(async () => {
+    component = renderer.create(<ProviderImage providerValue="altadefinizionez" link="/titles/1.html" />);
+  });
+  await act(async () => {
+    component.update(<ProviderImage providerValue="altadefinizionez" link="/titles/2.html" uri={props.uri} />);
+  });
+  await act(async () => {resolve({poster: 'https://example.test/stale.jpg'});});
+  expect(component.root.findByType(Image).props.source.uri).toBe(props.uri);
+  await act(async () => component.unmount());
+});
+
+it('repairs an episode thumbnail using the parent title and exact episode numbers', async () => {
+  const thumbnail = 'https://example.test/native.jpg';
+  const replacement = 'https://example.test/fallback.jpg';
+  episodeThumbnailMock.mockResolvedValueOnce(replacement);
+  let component!: renderer.ReactTestRenderer;
+  await act(async () => {
+    component = renderer.create(<EpisodeMetadata title="Episodio" synopsis="Trama"
+      thumbnail={thumbnail} accentColor="#fff"
+      thumbnailRecovery={{link: '/titles/7-example.html', seasonNumber: 0, episodeNumber: 2}} />);
+  });
+  expect(episodeThumbnailMock).not.toHaveBeenCalled();
+  await act(async () => {component.root.findByType(Image).props.onError();});
+  expect(episodeThumbnailMock).toHaveBeenCalledWith({provider: 'altadefinizionez',
+    link: '/titles/7-example.html', seasonNumber: 0, episodeNumber: 2, failedUrls: [thumbnail]});
+  expect(component.root.findByType(Image).props.source.uri).toBe(replacement);
   await act(async () => component.unmount());
 });

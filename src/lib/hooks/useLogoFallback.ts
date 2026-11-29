@@ -14,6 +14,7 @@ import {
 
 const MAX_RECOVERY_REQUESTS = 3;
 const RECOVERY_PROVIDERS = new Set([
+  'altadefinizionez',
   'animeunity',
   'streamingunity',
   'streamcenter',
@@ -38,10 +39,10 @@ export const useLogoFallback = ({
   const candidateKey = candidates.join('\u0000');
   const saved = useMemo(
     () =>
-      storageLink
+      storageLink && providerValue !== 'altadefinizionez'
         ? readMetadata<WorkingLogo>('workingLogo', storageProvider, storageLink)
         : undefined,
-    [storageProvider, storageLink],
+    [providerValue, storageProvider, storageLink],
   );
   const baseUrls = useMemo(
     () => orderedLogoUrls(candidates, saved, Date.now()),
@@ -141,7 +142,7 @@ export const useLogoFallback = ({
   ]);
 
   const onLoad = useCallback(() => {
-    if (!uri || !storageLink) {
+    if (!uri || !storageLink || providerValue === 'altadefinizionez') {
       return;
     }
     const preferredUrl = candidates[0]?.trim() || '';
@@ -160,7 +161,7 @@ export const useLogoFallback = ({
         preferredUrl,
       });
     }
-  }, [candidates, saved, storageLink, storageProvider, uri]);
+  }, [candidates, providerValue, saved, storageLink, storageProvider, uri]);
 
   return {uri, onError, onLoad, isResolving};
 };

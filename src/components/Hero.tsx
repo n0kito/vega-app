@@ -28,6 +28,7 @@ import {useTranslation} from 'react-i18next';
 import RemoteLogo from './RemoteLogo';
 import type {ArtworkCandidates} from '../lib/services/artworkSelection';
 import {useLogoFallback} from '../lib/hooks/useLogoFallback';
+import {ALTADEFINIZIONE_PROVIDER, useProviderArtworkRecovery} from '../lib/hooks/useProviderArtworkRecovery';
 import {perfNow, perfTrace, startPerfNavigation} from '../lib/utils/perfTrace';
 import {getProviderCacheScope} from '../lib/utils/providerCacheScope';
 import {useReducedMotion} from '../lib/hooks/useReducedMotion';
@@ -125,12 +126,29 @@ const HeroCard = memo(
       );
     }, [heroData]);
 
-    // Memoized image source
-    const currentImageUri = React.useMemo(() => {
+    const isAltadefinizione = provider.value === ALTADEFINIZIONE_PROVIDER;
+    const backgroundArtwork = heroData?.extra?.artworkCandidates?.background as Array<{url: string}> | undefined;
+    const providerBackground = useProviderArtworkRecovery({
+      enabled: isAltadefinizione && !!heroData,
+      link: hero.link,
+      field: 'background',
+      candidates: backgroundArtwork?.map(candidate => candidate.url) ?? [heroData?.background],
+    });
+    const providerPoster = useProviderArtworkRecovery({
+      enabled: isAltadefinizione && !!heroData && !providerBackground.uri && !providerBackground.isResolving,
+      link: hero.link,
+      field: 'poster',
+      candidates: [heroData?.poster, hero?.image].filter(uri => uri !== heroData?.background),
+    });
+    const nextKnownBackground = React.useMemo(() => {
       return backgroundCandidates.find(
         uri => !failedImages.has(`${hero?.link}|${uri}`),
       );
     }, [backgroundCandidates, failedImages, hero?.link]);
+    const currentImageUri = isAltadefinizione && heroData
+      ? providerBackground.uri || (!providerBackground.isResolving ? providerPoster.uri : undefined)
+      : nextKnownBackground;
+    const artworkIsResolving = providerBackground.isResolving || providerPoster.isResolving;
 
     const artworkEligible = isHeroArtworkEligible(
       provider.value, hero.link, heroData, currentImageUri,
@@ -139,12 +157,13 @@ const HeroCard = memo(
     useEffect(() => {
       if (
         !isLoading &&
+        !artworkIsResolving &&
         hero?.link &&
         ((error && !heroData) || !currentImageUri || (!!heroData && !artworkEligible))
       ) {
         onFailure(hero.link);
       }
-    }, [error, heroData, hero?.link, onFailure, isLoading, currentImageUri, artworkEligible]);
+    }, [error, heroData, hero?.link, onFailure, isLoading, currentImageUri, artworkEligible, artworkIsResolving]);
 
     const handleImageError = useCallback(() => {
       if (hero?.link && currentImageUri) {
@@ -242,7 +261,9 @@ const HeroCard = memo(
                 uri={currentImageUri}
                 reducedMotion={reducedMotion}
                 animateOnLoad={false}
-                onError={handleImageError}
+                onError={isAltadefinizione && heroData
+                  ? (providerBackground.uri ? providerBackground.onError : providerPoster.onError)
+                  : handleImageError}
                 onLoad={size => {
                   setLoadedBackground(currentImageUri);
                   if (size) {

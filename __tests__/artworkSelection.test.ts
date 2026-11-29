@@ -22,6 +22,20 @@ const infoWithArtwork = (
 });
 
 describe('artwork selection', () => {
+  it('keeps the AltadefinizioneZ logo before the ordered alternatives', () => {
+    const info = infoWithArtwork({logo: 'provider'});
+    const logo = info.logo!;
+    const tmdbLogo = 'https://tmdb.test/logo.png';
+    const tvdbLogo = 'https://tvdb.test/logo.png';
+    info.extra!.artworkCandidates = {logo: [
+      {source: 'provider', url: logo},
+      {source: 'tmdb', url: tmdbLogo},
+      {source: 'tvdb', url: tvdbLogo},
+    ]};
+    expect(selectArtworkCandidates({providerValue: 'altadefinizionez', info}).logo)
+      .toEqual([logo, tmdbLogo, tvdbLogo]);
+  });
+
   it.each(['streamingunity', 'streamcenter'])('uses the catalog artwork first for %s', provider => {
     const link = 'https://streamingunity.day/it/titles/279-pirati-dei-caraibi-la-vendetta-di-salazar';
     const catalogLogo = 'https://image.tmdb.org/t/p/w300/dnTumW1FBJ8InOS5ZYnEPphtWw8.png';

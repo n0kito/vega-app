@@ -5,6 +5,7 @@ const CACHE_VERSION_KEY = 'tmdbApiKeyCacheVersion';
 
 export const usesAppTmdbApiKey = (providerValue: string): boolean =>
   providerValue === 'animeunity' ||
+  providerValue === 'altadefinizionez' ||
   providerValue === 'streamingunity' ||
   providerValue === 'streamcenter';
 

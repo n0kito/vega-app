@@ -442,6 +442,31 @@ export class ProviderManager {
       return {};
     }
   };
+  getEpisodeThumbnail = async ({
+    link,
+    provider,
+    seasonNumber,
+    episodeNumber,
+    failedUrls,
+  }: {
+    link: string;
+    provider: string;
+    seasonNumber: number;
+    episodeNumber: number;
+    failedUrls: string[];
+  }): Promise<string | undefined> => {
+    const metaModule = extensionManager.getProviderModules(provider)?.modules.meta;
+    if (!metaModule) {return undefined;}
+    const providerContext = this.getProviderContext(provider);
+    const moduleExports = this.executeModule(metaModule, link, provider, providerContext);
+    if (typeof moduleExports.getEpisodeThumbnail !== 'function') {return undefined;}
+    const result: unknown = await traceAsync('provider.episodeArtwork', {provider}, () =>
+      moduleExports.getEpisodeThumbnail({link, seasonNumber, episodeNumber, failedUrls, providerContext}),
+    );
+    return result && typeof result === 'object' && 'thumbnail' in result &&
+      typeof result.thumbnail === 'string' ? result.thumbnail : undefined;
+  };
+
   getStream = async ({
     link,
     type,

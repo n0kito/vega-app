@@ -8,6 +8,7 @@ import {useHeroMetadata} from '../src/lib/hooks/useHomePageData';
 import useContentStore from '../src/lib/zustand/contentStore';
 import useHeroStore from '../src/lib/zustand/herostore';
 import useUiSettingsStore from '../src/lib/zustand/uiSettingsStore';
+import {providerManager} from '../src/lib/services/ProviderManager';
 
 let mockAutoLoadArtwork = true;
 let mockLogoUri = '';
@@ -38,6 +39,9 @@ jest.mock('../src/lib/utils/providerCacheScope', () => ({
 
 jest.mock('../src/lib/hooks/useHomePageData', () => ({
   useHeroMetadata: jest.fn(),
+}));
+jest.mock('../src/lib/services/ProviderManager', () => ({
+  providerManager: {getArtwork: jest.fn()},
 }));
 jest.mock('../src/lib/zustand/contentStore', () => ({
   __esModule: true,
@@ -111,6 +115,33 @@ const renderHero = (onImageError: (link?: string) => void) => (
 );
 
 describe('Hero metadata failure', () => {
+  it('waits for a replacement background before discarding AltadefinizioneZ', async () => {
+    const link = 'https://example.com/titles/12.html';
+    const background = 'https://example.com/site.jpg';
+    const poster = 'https://example.com/poster.jpg';
+    const replacement = 'https://example.com/tmdb.jpg';
+    const lookup = jest.mocked(providerManager.getArtwork);
+    let resolve!: (value: {background: string}) => void;
+    lookup.mockReturnValueOnce(new Promise(done => {resolve = done;}));
+    const onImageError = jest.fn<(link?: string) => void>();
+    contentStoreMock.mockImplementation(selectorStoreMock({provider: {value: 'altadefinizionez'}}) as unknown as typeof useContentStore);
+    uiSettingsStoreMock.mockImplementation(selectorStoreMock({showHamburgerMenu: true, disableDrawer: false}) as unknown as typeof useUiSettingsStore);
+    heroStoreMock.mockImplementation(selectorStoreMock({providerScope: 'altadefinizionez', hero: {link, title: 'Title', image: poster}}) as unknown as typeof useHeroStore);
+    metadataMock.mockReturnValue({isLoading: false, error: null,
+      data: {title: 'Title', background, poster, artworkCandidates: {background: [background, poster]}}} as ReturnType<typeof useHeroMetadata>);
+    let component!: renderer.ReactTestRenderer;
+    await act(async () => {component = renderer.create(renderHero(onImageError));});
+    const findImage = () => component.root.findAllByType(Image).find(node => node.props.source?.uri === background);
+    expect(lookup).not.toHaveBeenCalled();
+    await act(async () => {findImage()!.props.onError();});
+    expect(onImageError).not.toHaveBeenCalled();
+    expect(lookup).toHaveBeenCalledWith({provider: 'altadefinizionez', link, fields: ['background'], failedUrls: [background]});
+    await act(async () => {resolve({background: replacement});});
+    expect(component.root.findAllByType(Image).some(node => node.props.source?.uri === replacement)).toBe(true);
+    await act(async () => component.unmount());
+    lookup.mockClear();
+  });
+
   it('requests another work once after metadata retries fail', async () => {
     const onImageError = jest.fn<(link?: string) => void>();
     contentStoreMock.mockImplementation(

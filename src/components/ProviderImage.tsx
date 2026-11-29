@@ -6,6 +6,7 @@ import {
   resolveProviderPoster,
 } from '../lib/services/ProviderArtwork';
 import type {Post} from '../lib/providers/types';
+import {ALTADEFINIZIONE_PROVIDER, useProviderArtworkRecovery} from '../lib/hooks/useProviderArtworkRecovery';
 import {getMetadataSourceProvider} from '../lib/services/streamCenterMetadata';
 import {resolveLegacyAnimeUnityImageUrl} from '../lib/utils/providerLinks';
 import {
@@ -72,6 +73,14 @@ const ProviderImage = ({
   }));
   const sourceUri =
     source.identity === sourceIdentity ? source.uri : initialSourceUri;
+  const useAltadefinizione = providerValue === ALTADEFINIZIONE_PROVIDER && !!link;
+  const repairedPoster = useProviderArtworkRecovery({
+    enabled: useAltadefinizione && shouldResolveArtwork,
+    link: useAltadefinizione ? link : undefined,
+    field: 'poster',
+    candidates: [useAltadefinizione ? uri : undefined],
+  });
+  const displayedUri = useAltadefinizione ? repairedPoster.uri || PLACEHOLDER_IMAGE : sourceUri;
   const [hasTriedFallback, setHasTriedFallback] = useState(false);
   const [errorRetryKey, setErrorRetryKey] = useState(0);
   const isMounted = useRef(true);
@@ -194,9 +203,13 @@ const ProviderImage = ({
       if (onError) {
         onError(event);
       }
-      resolveFallback();
+      if (useAltadefinizione) {
+        repairedPoster.onError();
+      } else {
+        resolveFallback();
+      }
     },
-    [onError, providerValue, resolveFallback],
+    [onError, providerValue, resolveFallback, useAltadefinizione, repairedPoster.onError],
   );
 
   const handleLoadStart: ImageProps['onLoadStart'] = useCallback(() => {
@@ -213,9 +226,9 @@ const ProviderImage = ({
 
   return (
     <Image
-      key={errorRetryKey}
+      key={useAltadefinizione ? displayedUri : errorRetryKey}
       {...rest}
-      source={{uri: resolveLegacyAnimeUnityImageUrl(sourceUri)}}
+      source={{uri: resolveLegacyAnimeUnityImageUrl(displayedUri)}}
       onError={handleError}
       onLoadStart={handleLoadStart}
       onLoad={handleLoad}

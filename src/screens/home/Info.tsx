@@ -53,6 +53,8 @@ import {resolveWebViewLink} from '../../lib/utils/providerLinks';
 import {resolveAnimeExternalIds} from '../../lib/providers/externalIds';
 import RemoteLogo from '../../components/RemoteLogo';
 import {useLogoFallback} from '../../lib/hooks/useLogoFallback';
+import {ALTADEFINIZIONE_PROVIDER, useProviderArtworkRecovery} from '../../lib/hooks/useProviderArtworkRecovery';
+import ProviderImage from '../../components/ProviderImage';
 import {markPerfNavigationStage, perfTrace} from '../../lib/utils/perfTrace';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import useAdaptiveNavigation from '../../lib/hooks/useAdaptiveNavigation';
@@ -400,11 +402,23 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     return false;
   }, [metadataProvider, info?.extra?.flags?.dub]);
 
-  const backgroundImage =
-    artworkCandidates.background[0] || PLACEHOLDER_IMAGE;
-  const resolvedBackgroundImage =
-    artworkCandidates.background[backgroundCandidateIndex] ||
-    PLACEHOLDER_IMAGE;
+  const isAltadefinizione = providerValue === ALTADEFINIZIONE_PROVIDER;
+  const providerBackground = useProviderArtworkRecovery({
+    enabled: isAltadefinizione && !!info,
+    link: activeLink,
+    field: 'background',
+    candidates: [info?.background, ...((info as ProviderInfo | undefined)?.extra?.artworkCandidates?.background || []).map(candidate => candidate.url)],
+  });
+  const providerPoster = useProviderArtworkRecovery({
+    enabled: isAltadefinizione && !!info && !providerBackground.uri && !providerBackground.isResolving,
+    link: activeLink,
+    field: 'poster',
+    candidates: artworkCandidates.poster.filter(uri => uri !== info?.background),
+  });
+  const altadefinizioneBackground = providerBackground.uri || (!providerBackground.isResolving ? providerPoster.uri : undefined);
+  const backgroundImage = (isAltadefinizione ? altadefinizioneBackground : artworkCandidates.background[0]) || PLACEHOLDER_IMAGE;
+  const resolvedBackgroundImage = isAltadefinizione ? backgroundImage :
+    artworkCandidates.background[backgroundCandidateIndex] || PLACEHOLDER_IMAGE;
 
   useEffect(() => {
     setBackgroundCandidateIndex(0);
@@ -837,10 +851,13 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               height={infoHeaderHeight}
               width={'100%'}>
               <Image
+                key={isAltadefinizione ? resolvedBackgroundImage : undefined}
                 source={{uri: resolvedBackgroundImage}}
                 style={{height: infoHeaderHeight, width: '100%'}}
                 resizeMode="cover"
-                onError={handleBackgroundError}
+                onError={isAltadefinizione
+                  ? (providerBackground.uri ? providerBackground.onError : providerPoster.onError)
+                  : handleBackgroundError}
               />
             </SkeletonLoader>
           </View>
@@ -1145,14 +1162,19 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                                       )
                                     }>
                                     <View className="relative">
-                                      <Image
+                                      {isAltadefinizione ? <ProviderImage
+                                        uri={item.image}
+                                        link={item.link}
+                                        providerValue={providerValue}
+                                        style={isTabletDevice ? {width: '100%', aspectRatio: 2 / 3} : {width: 60, height: 90}}
+                                      /> : <Image
                                         source={{
                                           uri:
                                             item.image ||
                                             'https://placehold.jp/24/363636/ffffff/100x150.png?text=Vega',
                                         }}
                                         style={isTabletDevice ? {width: '100%', aspectRatio: 2 / 3} : {width: 60, height: 90}}
-                                      />
+                                      />}
                                       {hasItalianVariant ? (
                                         <View
                                           className="absolute top-1 left-1 rounded-full px-2 py-0.5"

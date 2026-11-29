@@ -221,8 +221,8 @@ export const clearTmdbProviderMetadata = (): void => {
   try {
     db.runSync(
       `DELETE FROM metadata_records WHERE
-       provider LIKE ? OR provider LIKE ? OR provider LIKE ?`,
-      ['%:animeunity', '%:streamingunity', '%:streamcenter'],
+       provider LIKE ? OR provider LIKE ? OR provider LIKE ? OR provider LIKE ?`,
+      ['%:animeunity', '%:altadefinizionez', '%:streamingunity', '%:streamcenter'],
     );
   } catch (error) {
     console.warn('TMDB metadata cache invalidation failed:', error);

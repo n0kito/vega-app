@@ -27,7 +27,7 @@ test('changing or removing the key invalidates only provider metadata', () => {
     );
     expect(mockRunSync).toHaveBeenCalledWith(
       expect.stringContaining('DELETE FROM metadata_records'),
-      ['%:animeunity', '%:streamingunity', '%:streamcenter'],
+      ['%:animeunity', '%:altadefinizionez', '%:streamingunity', '%:streamcenter'],
     );
     expect(clearRuntime).toHaveBeenCalledTimes(1);
     expect(saveAppTmdbApiKey('first-key')).toBe(false);

@@ -100,6 +100,7 @@ import {setClipboardString} from '../lib/utils/clipboard';
 import {buildProviderCacheKey} from '../lib/utils/providerCacheScope';
 import {hasStreamRequestHeaders} from '../lib/utils/streamHeaders';
 import EpisodeMetadata from './EpisodeMetadata';
+import {ALTADEFINIZIONE_PROVIDER} from '../lib/hooks/useProviderArtworkRecovery';
 import {resolveInfoPlaybackIndex} from '../lib/utils/infoPlaybackTarget';
 import {infoCtaKey} from '../lib/utils/infoCta';
 import {getFillerEpisodes} from '../lib/services/fillerDatabase';
@@ -2869,6 +2870,11 @@ const SeasonList: React.FC<SeasonListProps> = ({
         directEpisodeNumber != null &&
         fillerEpisodes.has(directEpisodeNumber);
       const directDisplayTitle = directTitle;
+      const providerSeasonNumber = normalizeNumericValue(item.seasonNumber) ?? activeSeasonNumber;
+      const thumbnailRecovery = providerValue === ALTADEFINIZIONE_PROVIDER && type === 'series' &&
+        providerSeasonNumber != null && directEpisodeNumber != null
+        ? {link: routeParams.link, seasonNumber: providerSeasonNumber, episodeNumber: directEpisodeNumber}
+        : undefined;
 
       return (
         <View
@@ -2904,6 +2910,15 @@ const SeasonList: React.FC<SeasonListProps> = ({
                 <EpisodeMetadata title={metaTitle} label={normalizedDirectLinks.length > 1 ? directDisplayTitle : undefined} synopsis={contentInfo?.synopsis}
                   thumbnail={item.thumbnail} fallbackThumbnail={movieBackground}
                   reserveThumbnail accentColor={primary} />
+              ) : providerValue === ALTADEFINIZIONE_PROVIDER ? (
+                <EpisodeMetadata
+                  title={directDisplayTitle}
+                  synopsis={item.synopsis}
+                  thumbnail={item.thumbnail}
+                  thumbnailRecovery={thumbnailRecovery}
+                  fillerLabel={isDirectFiller ? t('Filler') : undefined}
+                  accentColor={primary}
+                />
               ) : (<>
               <View className="w-8 items-center justify-center">
                 <Ionicons name="play-circle" size={28} color={primary} />
@@ -2982,6 +2997,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
       activeSeasonNumber,
       filteredAndSortedDirectLinks,
       normalizedDirectLinks.length,
+      routeParams.link,
       onLongPressHandler,
       primary,
       episodeProgressMap,

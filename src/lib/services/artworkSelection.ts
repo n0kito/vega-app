@@ -94,6 +94,13 @@ export const selectArtworkCandidates = ({
   const artworkSources = info?.extra?.artworkSources;
   const logoSource = artworkSources?.logo;
   const providerCandidates = info?.extra?.artworkCandidates;
+  if (providerValue === 'altadefinizionez') {
+    return {
+      logo: uniqueUrls(info?.logo, ...((providerCandidates?.logo || []).map(candidate => candidate.url))),
+      poster: uniqueUrls(info?.poster, ...((providerCandidates?.poster || []).map(candidate => candidate.url)), activePoster, info?.image),
+      background: uniqueUrls(info?.background, ...((providerCandidates?.background || []).map(candidate => candidate.url)), info?.poster, info?.image, activePoster),
+    };
+  }
   const explicitLogoCandidates = providerCandidates?.logo || [];
   const logo = explicitLogoCandidates.length
     ? uniqueUrls(
