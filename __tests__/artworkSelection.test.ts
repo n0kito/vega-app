@@ -4,6 +4,7 @@ import {
   selectArtworkCandidates,
 } from '../src/lib/services/artworkSelection';
 import type {Info} from '../src/lib/providers/types';
+import {getMetadataSourceProvider} from '../src/lib/services/streamCenterMetadata';
 
 const infoWithArtwork = (
   source: NonNullable<Info['extra']>['artworkSources'] = {},
@@ -21,6 +22,55 @@ const infoWithArtwork = (
 });
 
 describe('artwork selection', () => {
+  it.each(['streamingunity', 'streamcenter'])('uses the catalog artwork first for %s', provider => {
+    const link = 'https://streamingunity.day/it/titles/279-pirati-dei-caraibi-la-vendetta-di-salazar';
+    const catalogLogo = 'https://image.tmdb.org/t/p/w300/dnTumW1FBJ8InOS5ZYnEPphtWw8.png';
+    const cinemetaLogo = 'https://images.metahub.space/logo/medium/tt1790809/img';
+    const catalogPoster = 'https://catalog.test/poster.jpg';
+    const catalogBackground = 'https://catalog.test/background.jpg';
+    const info = infoWithArtwork({logo: 'catalog', poster: 'catalog', background: 'catalog'});
+    info.logo = catalogLogo;
+    info.poster = catalogPoster;
+    info.background = catalogBackground;
+    info.extra = {
+      ...info.extra,
+      artworkCandidates: {
+        logo: [{source: 'catalog', url: catalogLogo}],
+        poster: [
+          {source: 'provider', url: 'https://provider.test/poster.jpg'},
+          {source: 'catalog', url: catalogPoster},
+        ],
+        background: [
+          {source: 'tmdb', url: 'https://tmdb.test/background.jpg'},
+          {source: 'catalog', url: catalogBackground},
+        ],
+      },
+    };
+
+    const selected = selectArtworkCandidates({
+      providerValue: getMetadataSourceProvider(provider, link),
+      info,
+      enhanced: {logo: cinemetaLogo},
+    });
+
+    expect(selected.logo).toEqual([catalogLogo, cinemetaLogo]);
+    expect(selected.poster.slice(0, 2)).toEqual([catalogPoster, 'https://provider.test/poster.jpg']);
+    expect(selected.background.slice(0, 2)).toEqual([catalogBackground, 'https://tmdb.test/background.jpg']);
+  });
+
+  it('honors a catalog logo without a candidates list', () => {
+    const selected = selectArtworkCandidates({
+      providerValue: 'streamingunity',
+      info: infoWithArtwork({logo: 'catalog'}),
+      enhanced: {logo: 'https://cinemeta.test/logo.png'},
+    });
+
+    expect(selected.logo).toEqual([
+      'https://provider.test/logo.svg',
+      'https://cinemeta.test/logo.png',
+    ]);
+  });
+
   it.each(['provider', 'tmdb', 'tvdb'] as const)(
     'keeps a %s-selected poster and background ahead of Cinemeta',
     source => {

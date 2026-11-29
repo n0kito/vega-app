@@ -137,8 +137,10 @@ const Extensions = ({navigation}: Props) => {
       )?.modules.settings;
       return {
         ...provider,
-        hasSettings: !usesAppTmdbApiKey(provider.value) && Boolean(
-          provider.hasSettings || manifestEntry?.hasSettings || cachedSettings,
+        hasSettings: Boolean(
+          provider.hasSettings ||
+            manifestEntry?.hasSettings ||
+            (cachedSettings && !usesAppTmdbApiKey(provider.value)),
         ),
       };
     });

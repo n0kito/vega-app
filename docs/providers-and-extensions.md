@@ -29,6 +29,12 @@ Per ogni provider vengono scaricati file JS:
 - stream.js (obbligatorio)
 - catalog.js (obbligatorio)
 - episodes.js (opzionale)
+- settings.js (opzionale, schema delle impostazioni dedicate al provider)
+
+In Gestione provider, StreamingUnity e StreamCenter mostrano un ingranaggio
+per scegliere le dimensioni delle immagini TMDB. StreamCenter applica queste
+scelte alle schede di StreamingUnity. La chiave API TMDB si gestisce in
+Impostazioni > Preferenze > Metadati.
 
 Nota: per AnimeUnity, il campo `filter` del catalogo puo includere query params per i filtri archivio. I valori possono essere passati in inglese e vengono normalizzati dal provider.
 Esempi: `archive?order=rating`, `archive?type=tv&status=ongoing&genres=Action,Fantasy`.
@@ -60,6 +66,7 @@ Esempi: `archive?order=rating`, `archive?type=tv&status=ongoing&genres=Action,Fa
 - Le card Home, ricerca, calendario e lista completa mostrano badge coerenti per episodio, disponibilita SUB/ITA e voto; i dati delle varianti vengono mantenuti nella navigazione verso Info.
 - Quando un post contiene piu `variants`, Info mostra il selettore di versione e ricarica metadata, episodi, player e azioni libreria usando il link SUB/ITA realmente selezionato. Il `Post.link` originario resta la selezione predefinita.
 - I metadata possono includere `logo`, `background`, `poster` e `trailers` (URL completi). Tutti i campi sono opzionali e non cambiano il contratto dei provider esistenti.
+- In Info e nel banner della Home, le immagini contrassegnate come `catalog` da StreamingUnity e dalle sue schede in StreamCenter hanno precedenza sui candidati live ed esterni. Questi restano disponibili come riserva. I banner StreamingUnity già salvati sono ricalcolati con questa priorità al primo utilizzo.
 - Per AnimeUnity poster e logo arrivano gia ordinati dal provider metadata. Il background usa la priorita: background AnimeUnity, banner stagionale AniList, background TMDB, Cinemeta, AniZip Fanart e AniZip Banner; immagine card e placeholder restano gli ultimi fallback. AniList viene interrogato per l'artwork soltanto quando esiste un `anilistId` e il provider non ha gia un proprio background. I trailer provider possono essere URL completi, mentre gli ID delle fonti esterne vengono normalizzati come URL YouTube.
 - Per i provider film/serie, `artworkSources` dichiara la fonte scelta e `artworkCandidates` puo esporre i fallback ordinati. StreamingUnity fornisce poster/background in ordine provider -> TMDB -> TVDB; l'app aggiunge Cinemeta in coda. Il logo segue TMDB -> TVDB -> Cinemeta -> provider -> titolo testuale. Info e Hero condividono lo stesso selettore e passano al candidato successivo quando il caricamento fallisce; gli SVG remoti vengono renderizzati con `SvgUri`.
 

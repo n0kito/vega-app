@@ -52,11 +52,17 @@ const HIDDEN_STREAMINGUNITY_TYPES = new Set(['movie', 'tv']);
 const HOME_CATEGORY_MAX_ITEMS = 30;
 const EMPTY_HOME_POSTS: Post[] = [];
 
-const buildHeroMetadataCacheKey = (heroLink: string, providerValue: string) => {
+const buildHeroMetadataCacheKey = (
+  heroLink: string,
+  providerValue: string,
+  metadataProvider: string,
+) => {
   if (!heroLink) {
     return '';
   }
-  const policyVersion = providerValue === 'streamcenter' ? 'v3' : 'v2';
+  const policyVersion = metadataProvider === STREAMINGUNITY_PROVIDER
+    ? 'catalogArtwork'
+    : providerValue === 'streamcenter' ? 'v3' : 'v2';
   return buildProviderCacheKey(`heroMetadata:${policyVersion}`, providerValue, heroLink);
 };
 
@@ -594,11 +600,11 @@ export const clearHeroCache = (providerValue?: string) => {
 
 // New hook for hero metadata with React Query
 export const useHeroMetadata = (heroLink: string, providerValue: string) => {
-  const cacheKey = buildHeroMetadataCacheKey(heroLink, providerValue);
   const metadataProvider = getMetadataSourceProvider(providerValue, heroLink);
-  const metadataKind = providerValue === 'streamcenter'
-    ? 'heroMetadata:sourceAware'
-    : 'heroMetadata';
+  const cacheKey = buildHeroMetadataCacheKey(heroLink, providerValue, metadataProvider);
+  const metadataKind = metadataProvider === STREAMINGUNITY_PROVIDER
+    ? 'heroMetadata:catalogArtwork'
+    : providerValue === 'streamcenter' ? 'heroMetadata:sourceAware' : 'heroMetadata';
   const providerCacheScope = getProviderCacheScope(providerValue);
 
   return useQuery({
