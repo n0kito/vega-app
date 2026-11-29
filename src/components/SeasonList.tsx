@@ -1,3 +1,4 @@
+import VegaModal from './VegaModal';
 import {DRM_PLAYER_ONLY} from '../lib/utils/streamDrm';
 import React, {useState, useMemo, useCallback, useEffect, useRef} from 'react';
 import {
@@ -3289,7 +3290,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
       </Modal>
 
       {/* Sticky Menu Modal */}
-      <Modal
+      <VegaModal
         animationType="fade"
         visible={stickyMenu.active}
         transparent={true}
@@ -3354,7 +3355,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
+      </VegaModal>
     </View>
   );
 };

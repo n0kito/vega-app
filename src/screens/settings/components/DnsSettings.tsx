@@ -11,7 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {Dropdown} from 'react-native-element-dropdown';
+import Dropdown from '../../../components/VegaDropdown';
 import {useTranslation} from 'react-i18next';
 import {
   DnsProvider,

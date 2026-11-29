@@ -1,10 +1,10 @@
+import VegaModal from '../../../components/VegaModal';
 import {settingsPresentation} from '../../../components/settingsPresentation';
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Modal,
   Pressable,
   ScrollView,
   Switch,
@@ -324,7 +324,7 @@ const ProviderSettingsModal = ({visible, provider, onClose}: Props) => {
   }
 
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={onClose}>
+    <VegaModal transparent animationType="fade" visible onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior="padding"
         className="flex-1 justify-end bg-black/70">
@@ -431,7 +431,7 @@ const ProviderSettingsModal = ({visible, provider, onClose}: Props) => {
           </View>
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </VegaModal>
   );
 };
 

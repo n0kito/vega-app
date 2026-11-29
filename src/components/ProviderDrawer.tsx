@@ -1,7 +1,7 @@
+import VegaModal from './VegaModal';
 import useThemeStore from '../lib/zustand/themeStore';
 import React from 'react';
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -47,7 +47,7 @@ const ProviderDrawer = ({
   const reducedMotion = useReducedMotion();
 
   return (
-    <Modal
+    <VegaModal
       visible={visible}
       transparent
       statusBarTranslucent
@@ -122,7 +122,7 @@ const ProviderDrawer = ({
           </ScrollView>
         </View>
       </View>
-    </Modal>
+    </VegaModal>
   );
 };
 

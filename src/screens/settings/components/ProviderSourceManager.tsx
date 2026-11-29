@@ -1,3 +1,4 @@
+import VegaModal from '../../../components/VegaModal';
 import {settingsPresentation} from '../../../components/settingsPresentation';
 import React, {useEffect, useMemo, useState} from 'react';
 import {
@@ -6,7 +7,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Linking,
-  Modal,
   Platform,
   ScrollView,
   Text,
@@ -16,9 +16,8 @@ import {
   View,
 } from 'react-native';
 import {MaterialCommunityIcons, MaterialIcons} from '@expo/vector-icons';
-import {Dropdown} from 'react-native-element-dropdown';
+import Dropdown from '../../../components/VegaDropdown';
 import {useTranslation} from 'react-i18next';
-import * as NavigationBar from 'expo-navigation-bar';
 import {
   extensionStorage,
   ProviderSource,
@@ -39,15 +38,6 @@ type SourceDropdownItem = {
   label: string;
   value: string;
   url: string;
-};
-
-const syncDarkNavigationBar = () => {
-  if (Platform.OS !== 'android') {
-    return;
-  }
-
-  NavigationBar.setStyle('dark');
-  NavigationBar.setVisibilityAsync('visible').catch(() => {});
 };
 
 const PROVIDER_SOURCE_GUIDE_URL =
@@ -103,8 +93,6 @@ const ProviderSourceManager = ({primary, visible, onSourceChanged}: Props) => {
       return;
     }
 
-    syncDarkNavigationBar();
-
     const currentSources = extensionStorage.getProviderSources();
     setSources(currentSources);
 
@@ -112,17 +100,6 @@ const ProviderSourceManager = ({primary, visible, onSourceChanged}: Props) => {
       setShowAddDialog(true);
     }
   }, [visible]);
-
-  useEffect(() => {
-    if (!visible) {
-      return;
-    }
-
-    syncDarkNavigationBar();
-
-    const timer = setTimeout(syncDarkNavigationBar, 80);
-    return () => clearTimeout(timer);
-  }, [visible, showAddDialog, isDropdownFocused]);
 
   useEffect(() => {
     if (!showAddDialog) {
@@ -344,7 +321,7 @@ const ProviderSourceManager = ({primary, visible, onSourceChanged}: Props) => {
         </TouchableOpacity>
       </View>
 
-      <Modal
+      <VegaModal
         visible={showAddDialog}
         transparent
         animationType="fade"
@@ -446,7 +423,7 @@ const ProviderSourceManager = ({primary, visible, onSourceChanged}: Props) => {
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
-      </Modal>
+      </VegaModal>
     </View>
   );
 };

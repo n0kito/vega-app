@@ -34,6 +34,7 @@ class MainApplication : Application(), ReactApplication {
               add(DeviceAbiPackage())
               add(VegaDnsPackage())
               add(VegaWarpPackage())
+              add(VegaModalSystemBarsPackage())
               if (BuildConfig.VEGA_USER_WEBVIEW_ENABLED) {
                 try {
                   val packageClass = Class.forName("com.vega.VegaGeckoViewPackage")

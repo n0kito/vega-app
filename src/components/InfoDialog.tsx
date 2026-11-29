@@ -1,5 +1,6 @@
+import VegaModal from './VegaModal';
 import React from 'react';
-import {Modal, View, useWindowDimensions} from 'react-native';
+import {View, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import useAdaptiveNavigation from '../lib/hooks/useAdaptiveNavigation';
 
@@ -9,7 +10,7 @@ export default function InfoDialog({visible, onClose, onShow, children, width: d
   const {isTabletDevice} = useAdaptiveNavigation();
   const {width, height} = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  return <Modal visible={visible} transparent={isTabletDevice}
+  return <VegaModal visible={visible} transparent={isTabletDevice}
     animationType={isTabletDevice ? 'fade' : 'slide'} onRequestClose={onClose} onShow={onShow}>
     <View style={{flex: 1, justifyContent: 'center', alignItems: 'center',
       paddingTop: insets.top, paddingBottom: insets.bottom,
@@ -20,5 +21,5 @@ export default function InfoDialog({visible, onClose, onShow, children, width: d
         {children}
       </View>
     </View>
-  </Modal>;
+  </VegaModal>;
 }

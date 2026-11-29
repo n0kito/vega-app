@@ -1,0 +1,146 @@
+diff --git a/node_modules/react-native-element-dropdown/lib/commonjs/components/Dropdown/index.js b/node_modules/react-native-element-dropdown/lib/commonjs/components/Dropdown/index.js
+index 3166ef9..39d7774 100644
+--- a/node_modules/react-native-element-dropdown/lib/commonjs/components/Dropdown/index.js
++++ b/node_modules/react-native-element-dropdown/lib/commonjs/components/Dropdown/index.js
+@@ -75,6 +75,7 @@ const DropdownComponent = /*#__PURE__*/_react.default.forwardRef((props, current
+     accessibilityLabel,
+     itemAccessibilityLabelField,
+     mode = 'default',
++    modalComponent: ModalComponent = _reactNative.Modal,
+     closeModalWhenSelectedItem = true,
+     excludeItems = [],
+     excludeSearchItems = []
+@@ -436,7 +437,7 @@ const DropdownComponent = /*#__PURE__*/_react.default.forwardRef((props, current
+         if (keyboardAvoiding && keyboardHeight > 0 && isTopPosition && dropdownPosition === 'auto') {
+           extendHeight = keyboardHeight;
+         }
+-        return /*#__PURE__*/_react.default.createElement(_reactNative.Modal, {
++        return /*#__PURE__*/_react.default.createElement(ModalComponent, {
+           transparent: true,
+           statusBarTranslucent: true,
+           visible: visible,
+@@ -464,7 +465,7 @@ const DropdownComponent = /*#__PURE__*/_react.default.forwardRef((props, current
+       return null;
+     }
+     return null;
+-  }, [visible, search, position, keyboardHeight, maxHeight, minHeight, dropdownPosition, keyboardAvoiding, showOrClose, styleContainerVertical, backgroundColor, containerStyle, styleHorizontal, _renderList]);
++  }, [ModalComponent, visible, search, position, keyboardHeight, maxHeight, minHeight, dropdownPosition, keyboardAvoiding, showOrClose, styleContainerVertical, backgroundColor, containerStyle, styleHorizontal, _renderList]);
+   return /*#__PURE__*/_react.default.createElement(_reactNative.View, {
+     style: _reactNative.StyleSheet.flatten([_styles.styles.mainWrap, style]),
+     ref: ref,
+diff --git a/node_modules/react-native-element-dropdown/lib/module/components/Dropdown/index.js b/node_modules/react-native-element-dropdown/lib/module/components/Dropdown/index.js
+index 914d4d1..f0b84a8 100644
+--- a/node_modules/react-native-element-dropdown/lib/module/components/Dropdown/index.js
++++ b/node_modules/react-native-element-dropdown/lib/module/components/Dropdown/index.js
+@@ -67,6 +67,7 @@ const DropdownComponent = /*#__PURE__*/React.forwardRef((props, currentRef) => {
+     accessibilityLabel,
+     itemAccessibilityLabelField,
+     mode = 'default',
++    modalComponent: ModalComponent = Modal,
+     closeModalWhenSelectedItem = true,
+     excludeItems = [],
+     excludeSearchItems = []
+@@ -428,7 +429,7 @@ const DropdownComponent = /*#__PURE__*/React.forwardRef((props, currentRef) => {
+         if (keyboardAvoiding && keyboardHeight > 0 && isTopPosition && dropdownPosition === 'auto') {
+           extendHeight = keyboardHeight;
+         }
+-        return /*#__PURE__*/React.createElement(Modal, {
++        return /*#__PURE__*/React.createElement(ModalComponent, {
+           transparent: true,
+           statusBarTranslucent: true,
+           visible: visible,
+@@ -456,7 +457,7 @@ const DropdownComponent = /*#__PURE__*/React.forwardRef((props, currentRef) => {
+       return null;
+     }
+     return null;
+-  }, [visible, search, position, keyboardHeight, maxHeight, minHeight, dropdownPosition, keyboardAvoiding, showOrClose, styleContainerVertical, backgroundColor, containerStyle, styleHorizontal, _renderList]);
++  }, [ModalComponent, visible, search, position, keyboardHeight, maxHeight, minHeight, dropdownPosition, keyboardAvoiding, showOrClose, styleContainerVertical, backgroundColor, containerStyle, styleHorizontal, _renderList]);
+   return /*#__PURE__*/React.createElement(View, {
+     style: StyleSheet.flatten([styles.mainWrap, style]),
+     ref: ref,
+diff --git a/node_modules/react-native-element-dropdown/lib/typescript/components/Dropdown/index.d.ts b/node_modules/react-native-element-dropdown/lib/typescript/components/Dropdown/index.d.ts
+index 4e74df8..9202b7f 100644
+--- a/node_modules/react-native-element-dropdown/lib/typescript/components/Dropdown/index.d.ts
++++ b/node_modules/react-native-element-dropdown/lib/typescript/components/Dropdown/index.d.ts
+@@ -1,5 +1,5 @@
+ import React from 'react';
+ import { DropdownProps, IDropdownRef } from './model';
+-declare const DropdownComponent: React.ForwardRefExoticComponent<Pick<DropdownProps<any>, "fontFamily" | "testID" | "maxHeight" | "minHeight" | "backgroundColor" | "style" | "value" | "placeholder" | "iconStyle" | "onChangeText" | "renderLeftIcon" | "renderRightIcon" | "onBlur" | "onFocus" | "accessibilityLabel" | "onChange" | "search" | "renderItem" | "data" | "inverted" | "showsVerticalScrollIndicator" | "itemTestIDField" | "containerStyle" | "placeholderStyle" | "selectedTextStyle" | "selectedTextProps" | "itemContainerStyle" | "itemTextStyle" | "inputSearchStyle" | "iconColor" | "activeColor" | "labelField" | "valueField" | "searchField" | "searchPlaceholder" | "searchPlaceholderTextColor" | "disable" | "autoScroll" | "dropdownPosition" | "flatListProps" | "keyboardAvoiding" | "confirmSelectItem" | "itemAccessibilityLabelField" | "mode" | "closeModalWhenSelectedItem" | "excludeItems" | "excludeSearchItems" | "renderInputSearch" | "searchQuery" | "onConfirmSelectItem"> & React.RefAttributes<IDropdownRef>>;
++declare const DropdownComponent: React.ForwardRefExoticComponent<Pick<DropdownProps<any>, "fontFamily" | "testID" | "maxHeight" | "minHeight" | "backgroundColor" | "style" | "value" | "placeholder" | "iconStyle" | "onChangeText" | "renderLeftIcon" | "renderRightIcon" | "onBlur" | "onFocus" | "accessibilityLabel" | "onChange" | "search" | "renderItem" | "data" | "inverted" | "showsVerticalScrollIndicator" | "itemTestIDField" | "containerStyle" | "placeholderStyle" | "selectedTextStyle" | "selectedTextProps" | "itemContainerStyle" | "itemTextStyle" | "inputSearchStyle" | "iconColor" | "activeColor" | "labelField" | "valueField" | "searchField" | "searchPlaceholder" | "searchPlaceholderTextColor" | "disable" | "autoScroll" | "dropdownPosition" | "flatListProps" | "keyboardAvoiding" | "confirmSelectItem" | "itemAccessibilityLabelField" | "mode" | "modalComponent" | "closeModalWhenSelectedItem" | "excludeItems" | "excludeSearchItems" | "renderInputSearch" | "searchQuery" | "onConfirmSelectItem"> & React.RefAttributes<IDropdownRef>>;
+ export default DropdownComponent;
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/node_modules/react-native-element-dropdown/lib/typescript/components/Dropdown/model.d.ts b/node_modules/react-native-element-dropdown/lib/typescript/components/Dropdown/model.d.ts
+index a0b17d4..e5baaa7 100644
+--- a/node_modules/react-native-element-dropdown/lib/typescript/components/Dropdown/model.d.ts
++++ b/node_modules/react-native-element-dropdown/lib/typescript/components/Dropdown/model.d.ts
+@@ -1,10 +1,11 @@
+ import type React from 'react';
+-import type { StyleProp, TextStyle, ViewStyle, TextProps, ImageStyle, FlatListProps } from 'react-native';
++import type { StyleProp, TextStyle, ViewStyle, TextProps, ImageStyle, FlatListProps, ModalProps } from 'react-native';
+ export type IDropdownRef = {
+     open: () => void;
+     close: () => void;
+ };
+ export interface DropdownProps<T> {
++    modalComponent?: React.ComponentType<ModalProps>;
+     ref?: React.RefObject<IDropdownRef> | React.MutableRefObject<IDropdownRef> | null | undefined;
+     testID?: string;
+     itemTestIDField?: string;
+diff --git a/node_modules/react-native-element-dropdown/src/components/Dropdown/index.tsx b/node_modules/react-native-element-dropdown/src/components/Dropdown/index.tsx
+index 2a73f2f..ae741a3 100644
+--- a/node_modules/react-native-element-dropdown/src/components/Dropdown/index.tsx
++++ b/node_modules/react-native-element-dropdown/src/components/Dropdown/index.tsx
+@@ -92,6 +92,7 @@ const DropdownComponent = React.forwardRef<IDropdownRef, DropdownProps<any>>(
+       accessibilityLabel,
+       itemAccessibilityLabelField,
+       mode = 'default',
++      modalComponent: ModalComponent = Modal,
+       closeModalWhenSelectedItem = true,
+       excludeItems = [],
+       excludeSearchItems = [],
+@@ -673,7 +674,7 @@ const DropdownComponent = React.forwardRef<IDropdownRef, DropdownProps<any>>(
+           }
+ 
+           return (
+-            <Modal
++            <ModalComponent
+               transparent
+               statusBarTranslucent
+               visible={visible}
+@@ -716,13 +717,14 @@ const DropdownComponent = React.forwardRef<IDropdownRef, DropdownProps<any>>(
+                   </View>
+                 </View>
+               </TouchableWithoutFeedback>
+-            </Modal>
++            </ModalComponent>
+           );
+         }
+         return null;
+       }
+       return null;
+     }, [
++      ModalComponent,
+       visible,
+       search,
+       position,
+diff --git a/node_modules/react-native-element-dropdown/src/components/Dropdown/model.ts b/node_modules/react-native-element-dropdown/src/components/Dropdown/model.ts
+index e4212a9..598ccaa 100644
+--- a/node_modules/react-native-element-dropdown/src/components/Dropdown/model.ts
++++ b/node_modules/react-native-element-dropdown/src/components/Dropdown/model.ts
+@@ -6,6 +6,7 @@ import type {
+   TextProps,
+   ImageStyle,
+   FlatListProps,
++  ModalProps,
+ } from 'react-native';
+ 
+ export type IDropdownRef = {
+@@ -14,6 +15,7 @@ export type IDropdownRef = {
+ };
+ 
+ export interface DropdownProps<T> {
++  modalComponent?: React.ComponentType<ModalProps>;
+   ref?:
+     | React.RefObject<IDropdownRef>
+     | React.MutableRefObject<IDropdownRef>

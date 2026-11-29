@@ -1,6 +1,6 @@
+import VegaModal from './VegaModal';
 import React, {useEffect, useMemo, useState} from 'react';
 import {
-  Modal,
   ScrollView,
   Switch,
   Text,
@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import {HOME_FONT} from './homePresentation';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Dropdown} from 'react-native-element-dropdown';
+import Dropdown from './VegaDropdown';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTranslation} from 'react-i18next';
 import type {ArchiveFilterOption, ArchiveFilters} from '../lib/providers/types';
@@ -145,7 +145,7 @@ const ArchiveFilterModal = ({
   };
 
   return (
-    <Modal
+    <VegaModal
       visible={visible}
       transparent
       animationType="fade"
@@ -354,7 +354,7 @@ const ArchiveFilterModal = ({
           </View>
         </View>
       </View>
-    </Modal>
+    </VegaModal>
   );
 };
 

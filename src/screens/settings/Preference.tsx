@@ -14,7 +14,7 @@ import {settingsStorage} from '../../lib/storage';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import RNReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import useThemeStore from '../../lib/zustand/themeStore';
-import {Dropdown} from 'react-native-element-dropdown';
+import Dropdown from '../../components/VegaDropdown';
 import {DEFAULT_PRIMARY} from '../../lib/utils/themeColors';
 import {themes} from '../../lib/constants';
 import {TextInput} from 'react-native';

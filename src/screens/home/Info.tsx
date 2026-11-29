@@ -1,3 +1,4 @@
+import VegaModal from '../../components/VegaModal';
 import {
   Image,
   Text,
@@ -6,7 +7,6 @@ import {
   RefreshControl,
   Linking,
   TouchableOpacity,
-  Modal,
   Pressable,
   useWindowDimensions,
   Animated,
@@ -1032,7 +1032,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                         />
                       </TouchableOpacity>
                       {
-                        <Modal
+                        <VegaModal
                           animationType="none"
                           transparent={true}
                           visible={threeDotsMenuOpen}
@@ -1097,7 +1097,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                               </TouchableOpacity>
                             </View>
                           </Pressable>
-                        </Modal>
+                        </VegaModal>
                       }
                     </View>
                   </View>
