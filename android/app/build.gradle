@@ -107,8 +107,8 @@ android {
         applicationId 'com.vega'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 180
-        versionName "3.3.21"
+        versionCode 181
+        versionName "3.3.22"
         manifestPlaceholders = [
             googleCastReceiverAppId: (System.getenv('VEGA_CAST_RECEIVER_APP_ID') ?: 'CC1AD845')
         ]
@@ -190,10 +190,6 @@ android {
 }
 
 dependencies {
-    implementation("androidx.work:work-runtime-ktx:2.10.1")
-    // WorkManager's public API uses ListenableFuture. The empty conflict-avoidance
-    // artifact is selected transitively, so Guava must be on the compile path too.
-    implementation("com.google.guava:guava:33.3.1-android")
     implementation 'org.nanohttpd:nanohttpd:2.3.1'
     implementation 'org.libtorrent4j:libtorrent4j:2.1.0-39'
     implementation 'org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39'

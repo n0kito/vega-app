@@ -32,24 +32,6 @@ beforeEach(() => {
   resolvePosterMock.mockResolvedValue(undefined);
 });
 
-it('tries ordered catalog candidates and resets after a preference change without provider requests', async () => {
-  let component!: renderer.ReactTestRenderer;
-  await act(async () => {
-    component = renderer.create(<ProviderImage resizeMethod="resize" uri="https://example.test/first.jpg" candidates={['https://example.test/first.jpg', 'https://example.test/second.jpg']} />);
-  });
-  await act(async () => component.root.findByType(Image).props.onError({nativeEvent: {error: '404'}}));
-  expect(component.root.findByType(Image).props.source.uri).toBe('https://example.test/second.jpg');
-  expect(component.root.findByType(Image).props.resizeMethod).toBe('resize');
-  await act(async () => component.root.findByType(Image).props.onError({nativeEvent: {error: '404'}}));
-  expect(component.root.findByType(Image).props.source.uri).toContain('placehold.jp');
-  await act(async () => {
-    component.update(<ProviderImage uri="https://example.test/new.jpg" candidates={['https://example.test/new.jpg']} />);
-  });
-  expect(component.root.findByType(Image).props.source.uri).toBe('https://example.test/new.jpg');
-  expect(resolvePosterMock).not.toHaveBeenCalled();
-  await act(async () => component.unmount());
-});
-
 it('shows the cached preferred poster immediately and does not remount for the same URL', async () => {
   const preferred = 'https://image.tmdb.org/t/p/w300/poster.jpg';
   getCachedPosterMock.mockReturnValue({
@@ -250,23 +232,5 @@ it('uses the catalog image after a cached lookup found no preferred poster', asy
   });
   expect(component.root.findByType(Image).props.source.uri).toBe(props.uri);
 
-  await act(async () => component.unmount());
-});
-
-it('asks for the next Lite poster only on error and resets when the resolver changes', async () => {
-  const first = 'https://example.test/first.jpg';
-  const second = 'https://example.test/second.jpg';
-  const next = jest.fn((uri: string) => uri === first ? second : undefined);
-  let component!: renderer.ReactTestRenderer;
-  await act(async () => {
-    component = renderer.create(<ProviderImage uri={first} nextCandidate={next} />);
-  });
-  expect(component.root.findByType(Image).props.source.uri).toBe(first);
-  expect(next).not.toHaveBeenCalled();
-  await act(async () => component.root.findByType(Image).props.onError({nativeEvent: {error: '404'}}));
-  expect(next).toHaveBeenCalledWith(first);
-  expect(component.root.findByType(Image).props.source.uri).toBe(second);
-  await act(async () => component.update(<ProviderImage uri={first} nextCandidate={() => undefined} />));
-  expect(component.root.findByType(Image).props.source.uri).toBe(first);
   await act(async () => component.unmount());
 });

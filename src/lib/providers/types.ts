@@ -2,7 +2,6 @@ import {AxiosStatic} from 'axios';
 import * as cheerio from 'cheerio';
 import {Content} from '../zustand/contentStore';
 import * as Crypto from 'expo-crypto';
-import type {CatalogRef} from '../catalog/types';
 
 export type I18nParams = Record<string, string | number>;
 
@@ -14,9 +13,6 @@ export interface ProvidersList {
 }
 
 export interface Post {
-  catalogRef?: CatalogRef;
-  imageCandidates?: string[];
-  nextImageCandidate?: (current: string) => string | undefined;
   title: string;
   link: string;
   image: string;
@@ -255,7 +251,6 @@ export interface ExternalEpisodeMapping {
 }
 
 export interface Link {
-  catalogSeasonRef?: {workId: string; sourceId: string; seasonId: string};
   title: string;
   titleKey?: string;
   titleParams?: I18nParams;

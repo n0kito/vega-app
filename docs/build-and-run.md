@@ -1,6 +1,6 @@
 # Build e Avvio
 
-Versione sorgente corrente: 3.3.21 (Android `versionCode` 180, iOS build 16). La release stabile si riferisce al commit usato come `ref` dal workflow Android Stable Release.
+Versione sorgente corrente: 3.3.22 (Android `versionCode` 181, iOS build 17). La release stabile si riferisce al commit usato come `ref` dal workflow Android Stable Release.
 
 ## Prerequisiti
 - Node >= 20.19.4 (vedi package.json -> volta).

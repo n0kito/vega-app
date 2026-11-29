@@ -1,5 +1,4 @@
 import {
-  Platform,
   Pressable,
   Text,
   TouchableOpacity,
@@ -51,8 +50,6 @@ const Slider = ({
   title,
   posts,
   filter,
-  catalogSection,
-  catalogSearch,
   providerValue,
   isSearch = false,
   onHorizontalDragStart,
@@ -66,8 +63,6 @@ const Slider = ({
   title: string;
   posts: Post[];
   filter: string;
-  catalogSection?: import('../lib/catalog/types').CatalogSection;
-  catalogSearch?: string;
   providerValue?: string;
   isSearch?: boolean;
   onHorizontalDragStart?: () => void;
@@ -79,7 +74,6 @@ const Slider = ({
   const {t} = useTranslation();
   const {width: windowWidth} = useWindowDimensions();
   const catalogAppearance = homeAppearance || isSearch;
-  const resizeCatalogPosters = homeAppearance && !isSearch && Platform.OS === 'android' && !Platform.isTV;
   const cardWidth = catalogAppearance
     ? getHomeCardWidth(windowWidth)
     : CARD_TITLE_WIDTH;
@@ -123,13 +117,11 @@ const Slider = ({
   const handleMorePress = useCallback(() => {
     navigation.navigate('ScrollList', {
       title: title,
-      catalogSection,
-      catalogSearch,
       filter: filter,
       providerValue: providerValue,
       isSearch: isSearch,
     });
-  }, [navigation, title, filter, providerValue, isSearch, catalogSection, catalogSearch]);
+  }, [navigation, title, filter, providerValue, isSearch]);
 
   const handleItemPress = useCallback(
     (item: Post) => {
@@ -138,9 +130,8 @@ const Slider = ({
         item.provider || providerValue || provider?.value || '',
       );
       navigation.navigate('Info', {
-        catalogRef: item.catalogRef,
         link: item.link,
-        provider: item.catalogRef ? undefined : item.provider || providerValue || provider?.value,
+        provider: item.provider || providerValue || provider?.value,
         poster: item?.image,
         variants: item.variants,
         dubStatus: item.dubStatus,
@@ -177,14 +168,11 @@ const Slider = ({
           <View className="relative">
             <ProviderImage
               className={catalogAppearance ? undefined : 'rounded-md'}
-              resizeMethod={resizeCatalogPosters && item.catalogRef ? 'resize' : undefined}
               uri={item?.image}
-              candidates={item.imageCandidates}
-              nextCandidate={item.nextImageCandidate}
               link={item.link}
-              providerValue={item.catalogRef ? undefined : item.provider || providerValue || provider?.value}
+              providerValue={item.provider || providerValue || provider?.value}
               artworkHints={item.artworkHints}
-              shouldResolveArtwork={!item.catalogRef && visiblePostKeys.has(
+              shouldResolveArtwork={visiblePostKeys.has(
                 getPostKey(item, index),
               )}
               style={{width: imageWidth, height: imageHeight}}
@@ -227,7 +215,6 @@ const Slider = ({
       imageWidth,
       imageHeight,
       catalogAppearance,
-      resizeCatalogPosters,
       handleItemPress,
       primary,
       provider?.value,
@@ -335,7 +322,7 @@ const Slider = ({
           data={posts}
           extraData={listExtraData}
           horizontal
-          onViewableItemsChanged={catalogSection ? undefined : handleViewableItemsChanged}
+          onViewableItemsChanged={handleViewableItemsChanged}
           viewabilityConfig={viewabilityConfig}
           onScrollBeginDrag={onHorizontalDragStart}
           onMomentumScrollBegin={onHorizontalDragStart}

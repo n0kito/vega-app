@@ -30,9 +30,6 @@ import {
   getHomeCardWidth,
 } from '../components/homePresentation';
 import ArchiveFilterModal from '../components/ArchiveFilterModal';
-import {catalogList} from '../lib/catalog/reader';
-import {loadCatalogPosts} from '../lib/catalog/presentation';
-import {useCatalogStore} from '../lib/catalog/store';
 import {
   buildArchiveFilter,
   hasActiveArchiveFilters,
@@ -101,12 +98,12 @@ const ScrollList = ({route}: Props): React.ReactElement => {
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const archiveFilters = useMemo(
     () =>
-      !route.params.catalogSection && effectiveProviderValue
+      effectiveProviderValue
         ? providerManager.getArchiveFilters({
             providerValue: effectiveProviderValue,
           })
         : {},
-    [effectiveProviderValue, provider.version, route.params.catalogSection],
+    [effectiveProviderValue, provider.version],
   );
   const isArchiveView =
     !route.params.isSearch &&
@@ -237,9 +234,7 @@ const ScrollList = ({route}: Props): React.ReactElement => {
         if (!isMounted.current || signal.aborted) {
           return;
         }
-        const getNewPosts = route.params.catalogSection
-          ? catalogList(route.params.catalogSection, (page - 1) * 30, route.params.catalogSearch).then(loadCatalogPosts)
-          : route.params.isSearch
+        const getNewPosts = route.params.isSearch
           ? providerManager.getSearchPosts({
               searchQuery: routeFilter,
               page,
@@ -306,8 +301,6 @@ const ScrollList = ({route}: Props): React.ReactElement => {
     page,
     route.params.isSearch,
     retryAttempt,
-    route.params.catalogSection,
-    route.params.catalogSearch,
   ]);
   const applyArchiveFilters = (
     selection: ReturnType<typeof parseArchiveFilterSelection>,
@@ -565,10 +558,9 @@ const ScrollList = ({route}: Props): React.ReactElement => {
                             style={gridItemWrapperStyle}
                             onPress={() =>
                               navigation.navigate('Info', {
-                                catalogRef: item.catalogRef,
                                 link: item.link,
                                 provider:
-                                  item.catalogRef ? undefined : route.params.providerValue || provider.value,
+                                  route.params.providerValue || provider.value,
                                 poster: item?.image,
                                 variants: item.variants,
                                 dubStatus: item.dubStatus,
@@ -578,11 +570,9 @@ const ScrollList = ({route}: Props): React.ReactElement => {
                             <View className="relative">
                               <ProviderImage
                                 uri={item.image}
-                                candidates={item.imageCandidates}
-                                nextCandidate={item.nextImageCandidate}
                                 link={item.link}
                                 providerValue={
-                                  item.catalogRef ? undefined : route.params.providerValue || provider.value
+                                  route.params.providerValue || provider.value
                                 }
                                 artworkHints={item.artworkHints}
                                 style={{
@@ -670,9 +660,8 @@ const ScrollList = ({route}: Props): React.ReactElement => {
                 style={viewType === 1 ? gridItemWrapperStyle : undefined}
                 onPress={() =>
                   navigation.navigate('Info', {
-                    catalogRef: item.catalogRef,
                     link: item.link,
-                    provider: item.catalogRef ? undefined : route.params.providerValue || provider.value,
+                    provider: route.params.providerValue || provider.value,
                     poster: item?.image,
                     variants: item.variants,
                     dubStatus: item.dubStatus,
@@ -682,10 +671,8 @@ const ScrollList = ({route}: Props): React.ReactElement => {
                 <View className="relative">
                   <ProviderImage
                     uri={item.image}
-                    candidates={item.imageCandidates}
-                    nextCandidate={item.nextImageCandidate}
                     link={item.link}
-                    providerValue={item.catalogRef ? undefined : route.params.providerValue || provider.value}
+                    providerValue={route.params.providerValue || provider.value}
                     artworkHints={item.artworkHints}
                     style={
                       viewType === 1
@@ -743,7 +730,4 @@ const ScrollList = ({route}: Props): React.ReactElement => {
     </SafeAreaView>
   );
 };
-export default function CatalogOrProviderList(props: Props) {
-  const generation = useCatalogStore(s => s.generation);
-  return <ScrollList key={props.route.params.catalogSection ? `catalog:${generation}:${JSON.stringify(props.route.params)}` : 'provider'} {...props} />;
-}
+export default ScrollList;

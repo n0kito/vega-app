@@ -1,17 +1,5 @@
 # Profilazione Home e Info
 
-Per Cinema Lite, `cinema_hero_selection` misura la scelta locale e distingue
-estrazione e riapertura dalla selezione persistita tramite `cached`.
-`hero_ready` misura invece la preparazione della slide, incluso il caricamento
-delle immagini. Ripetere a cache fredda e alla riapertura nello stesso giorno.
-
-Sui dispositivi Android mobili, le card Cinema della Home richiedono il
-ridimensionamento dei poster durante la decodifica in base alla vista nativa.
-Per verificarne l'effetto, confrontare la stessa Home con qualita `original`,
-piu fonti e cache fredda e calda. Misurare i frame durante lo scroll verticale
-e orizzontale e controllare nitidezza, fallback e rientro da Ricerca e
-Impostazioni. Usare la schermata Altro come controllo.
-
 La traccia diagnostica e disattivata per impostazione predefinita e non ha un
 interruttore nella UI. Per abilitarla nel dev client o in un APK release locale,
 impostare `EXPO_PUBLIC_PERF_TRACE=1` **prima** di avviare Metro o Gradle. Il
@@ -383,15 +371,5 @@ ritardi a un componente specifico. Tracce e schermate locali sono in
 
 
 ## Presentazione del hero
-
-Prova catalogo del 12 novembre 2026: dev client Android con
-`EXPO_PUBLIC_PERF_TRACE=1` impostato prima di Metro, senza modificare costanti.
-Catalogo pubblico completo installato su AVD temporaneo su D. Osservati eventi
-`hero_ready`, `hero_presented` e `js_lag`; non sono un benchmark confrontabile
-con il provider online, che usa richieste di rete e cache differenti. La prova
-ha incluso instabilita dell'emulatore con GPU host e un ANR durante il riavvio
-software sotto carico; dopo la riduzione a 720x1600/280 dpi sono proseguite le
-prove funzionali. Evidenze in `D:/codex-temp/vega-ui-restore/evidence`.
-Il ripristino delle schermate non consente di dichiarare un miglioramento FPS.
 
 `hero_ready` misura dal montaggio della card al completamento dei metadati e dei caricamenti nativi di sfondo/logo; `hero_presented` riporta l'attesa dalla richiesta di selezione alla pubblicazione della card. Contengono soltanto provider e durata, senza identificativi o URL. Il primo evento puo riguardare una slide preparata fuori vista; non equivale alla sua presentazione. La prima selezione include l'attesa del catalogo dal montaggio del carosello. Per i test a freddo chiudere il processo e svuotare anche il database SQLite dei metadati e le cache immagini nel solo profilo QA: Cancella cache nelle impostazioni non basta. Conservare provider e impostazioni per confronti equivalenti.
