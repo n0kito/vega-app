@@ -1,6 +1,6 @@
 import React from 'react';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {BackHandler, Modal, View} from 'react-native';
+import {BackHandler, Modal, StyleSheet, View} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import ArchiveFilterModal from '../src/components/ArchiveFilterModal';
 import VegaDropdown from '../src/components/VegaDropdown';
@@ -187,6 +187,32 @@ describe('Vega menus', () => {
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(onChange).not.toHaveBeenCalled();
     expect(choices(tree)).toHaveLength(0);
+    await act(async () => tree.unmount());
+  });
+
+  it('gives NativeWind static styles for the trigger and full-width radio targets', async () => {
+    measureAnchor('Source', callback => callback(180, 200, 140, 48));
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(
+        <VegaMenuHost>
+          <VegaDropdown label="Source" data={options} value="2" onChange={jest.fn()} />
+        </VegaMenuHost>,
+      );
+    });
+    const trigger = button(tree, 'Source');
+    expect(StyleSheet.flatten(trigger.props.style)).toMatchObject({
+      minHeight: 48, flexDirection: 'row', borderWidth: 1,
+    });
+    await act(async () => trigger.props.onPress());
+    const radios = choices(tree);
+    expect(radios).toHaveLength(2);
+    for (const row of radios) {
+      expect(StyleSheet.flatten(row.props.style)).toMatchObject({
+        flex: 1, minHeight: 48, flexDirection: 'row',
+      });
+    }
+    expect(radios[1].props.accessibilityState.selected).toBe(true);
     await act(async () => tree.unmount());
   });
 

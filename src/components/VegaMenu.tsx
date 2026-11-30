@@ -53,6 +53,14 @@ type ActiveMenu = MenuRequest & {
   placement: NonNullable<ReturnType<typeof placeVegaMenu>>;
 };
 export type VegaMenuHandle = {dismiss: (restoreFocus?: boolean) => boolean};
+const MIN_TARGET_HEIGHT = 48;
+const MENU_PADDING = 6;
+const LABEL_LINE_HEIGHT = 20;
+const DETAIL_LINE_HEIGHT = 17;
+const ROW_PADDING = 10;
+const ROW_SPACING = 4;
+const PRESS_RIPPLE = {color: '#ffffff18'};
+
 const MenuContext = createContext<{
   activeId?: symbol;
   open: (request: MenuRequest) => void;
@@ -142,12 +150,20 @@ export function VegaMenuHost({
           if (pending.current !== request) {
             return;
           }
-          const rowHeight = Math.max(48, Math.ceil(20 * fontScale) + 22);
           const preferredHeight = Math.min(
             352,
             request.options.reduce(
-              (sum, option) => sum + rowHeight + (option.detail ? 22 : 0),
-              10,
+              (sum, option) => {
+                const detailHeight = option.detail
+                  ? Math.ceil(2 * DETAIL_LINE_HEIGHT * fontScale) + 3
+                  : 0;
+                return sum + Math.max(
+                  MIN_TARGET_HEIGHT,
+                  Math.ceil(LABEL_LINE_HEIGHT * fontScale) + detailHeight + 2 * ROW_PADDING,
+                );
+              },
+              2 * MENU_PADDING + 2 +
+                (request.options.length - 1) * (2 * ROW_SPACING + StyleSheet.hairlineWidth),
             ),
           );
           const keyboard = Keyboard.metrics();
@@ -235,18 +251,25 @@ export function VegaMenuHost({
               style={[styles.menu, active.placement]}>
               <ScrollView
                 ref={list}
+                style={styles.menuList}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={styles.menuContent}>
                 {active.options.map((option, index) => (
                   <View
                     key={option.key}
-                    style={styles.optionRow}
+                    style={[
+                      styles.optionRow,
+                      index < active.options.length - 1 && styles.optionDivider,
+                    ]}
                     onLayout={
                       index === focusIndex
                         ? event => {
-                            if (option.selected) {
+                            const {y, height: optionHeight} = event.nativeEvent.layout;
+                            const viewportHeight = active.placement.maxHeight - 2;
+                            const hiddenHeight = y + optionHeight + MENU_PADDING - viewportHeight;
+                            if (option.selected && hiddenHeight > 0) {
                               list.current?.scrollTo({
-                                y: Math.max(0, event.nativeEvent.layout.y - 12),
+                                y: Math.min(Math.max(0, y - MENU_PADDING), hiddenHeight),
                                 animated: false,
                               });
                             }
@@ -261,16 +284,17 @@ export function VegaMenuHost({
                       accessibilityRole={
                         option.selected === undefined ? 'menuitem' : 'radio'
                       }
+                      accessibilityLabel={
+                        option.detail ? `${option.label}, ${option.detail}` : option.label
+                      }
                       accessibilityState={
                         option.selected === undefined
                           ? undefined
                           : {selected: option.selected}
                       }
-                      style={({pressed}) => [
-                        styles.option,
-                        option.selected && styles.selectedOption,
-                        pressed && {backgroundColor: '#ffffff20'},
-                      ]}
+                      // NativeWind's Pressable interop expects an inline style object or array.
+                      style={styles.option}
+                      android_ripple={PRESS_RIPPLE}
                       onPress={() => {
                         if (dismiss(active.id, true)) {
                           option.onPress();
@@ -309,6 +333,7 @@ export function VegaMenuHost({
                         accessibilityRole="button"
                         accessibilityLabel={option.trailingAction.label}
                         style={styles.trailingAction}
+                        android_ripple={PRESS_RIPPLE}
                         onPress={() => {
                           if (dismiss(active.id)) {
                             option.trailingAction?.onPress();
@@ -376,12 +401,13 @@ export function VegaMenuTrigger({
         disabled: !!disabled || options.length === 0,
       }}
       disabled={disabled || !options.length}
-      style={({pressed}) => [
+      style={[
         styles.trigger,
         icon && styles.iconTrigger,
-        (pressed || expanded) && {borderColor: primary},
-        disabled && {opacity: 0.6},
+        expanded && {borderColor: primary},
+        (disabled || options.length === 0) && styles.disabledTrigger,
       ]}
+      android_ripple={PRESS_RIPPLE}
       onPress={() => {
         if (anchor.current && !dismiss?.(id, true)) {
           context?.open({
@@ -429,50 +455,64 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
   },
-  menuContent: {padding: 4},
+  menuList: {flexShrink: 1},
+  menuContent: {padding: MENU_PADDING, gap: ROW_SPACING},
   optionRow: {flexDirection: 'row', alignItems: 'center'},
+  optionDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#444650',
+    paddingBottom: ROW_SPACING,
+  },
   option: {
     flex: 1,
-    minHeight: 48,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    minHeight: MIN_TARGET_HEIGHT,
+    paddingHorizontal: 12,
+    paddingVertical: ROW_PADDING,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderRadius: 5,
+    borderRadius: 6,
+    overflow: 'hidden',
   },
-  selectedOption: {overflow: 'hidden'},
-  selectionTint: {...StyleSheet.absoluteFillObject, opacity: 0.15},
+  selectionTint: {...StyleSheet.absoluteFillObject, opacity: 0.12},
   optionText: {minWidth: 0, flex: 1},
-  label: {color: 'white', fontFamily: HOME_FONT.medium, fontSize: 14},
+  label: {
+    color: 'white',
+    fontFamily: HOME_FONT.medium,
+    fontSize: 14,
+    lineHeight: LABEL_LINE_HEIGHT,
+  },
   detail: {
     marginTop: 3,
     color: '#b5b6bf',
     fontFamily: HOME_FONT.regular,
     fontSize: 12,
+    lineHeight: DETAIL_LINE_HEIGHT,
   },
   trailingAction: {
-    minWidth: 48,
-    minHeight: 48,
+    minWidth: MIN_TARGET_HEIGHT,
+    minHeight: MIN_TARGET_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 6,
+    overflow: 'hidden',
   },
   trigger: {
-    minHeight: 48,
+    minHeight: MIN_TARGET_HEIGHT,
     paddingHorizontal: 10,
     paddingVertical: 6,
     gap: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 6,
-    backgroundColor: '#202126',
-    borderColor: '#383a43',
+    borderRadius: 8,
+    backgroundColor: '#292b33',
+    borderColor: '#51545f',
     borderWidth: 1,
+    overflow: 'hidden',
   },
   iconTrigger: {
-    width: 48,
+    width: MIN_TARGET_HEIGHT,
     justifyContent: 'center',
-    backgroundColor: 'transparent',
-    borderColor: 'transparent',
   },
+  disabledTrigger: {opacity: 0.6},
 });
