@@ -1,6 +1,6 @@
 import {
+  Platform,
   Text,
-  Modal,
   Pressable,
   TouchableOpacity,
   useWindowDimensions,
@@ -20,6 +20,9 @@ import {TextTrackType} from 'react-native-video';
 import {settingsStorage} from '../lib/storage';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {HOME_FONT} from './homePresentation';
+import VegaModal from './VegaModal';
+
+const SHEET_BACKGROUND = '#141519';
 
 type Props = {
   data: Stream[];
@@ -48,8 +51,9 @@ const DownloadBottomSheet = ({
 
   const {width, height} = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const androidBottomInset = Platform.OS === 'android' ? insets.bottom : 0;
   const panelMargin = Math.max(0, (width - 640) / 2);
-  const expandedHeight = Math.min(450, height - insets.top - 16);
+  const expandedHeight = Math.min(450, height - insets.top - androidBottomInset - 16);
 
   const subtitle = data.map(server => {
     if (server.subtitles && server.subtitles.length > 0) {
@@ -64,7 +68,7 @@ const DownloadBottomSheet = ({
     }
   }, [showModal]);
   return (
-    <Modal
+    <VegaModal
       onRequestClose={() => {
         bottomSheetRef.current?.close();
       }}
@@ -75,7 +79,21 @@ const DownloadBottomSheet = ({
           onPress={() => bottomSheetRef.current?.close()}
           className="flex-1"
           style={{backgroundColor: 'rgba(0,0,0,0.65)'}}>
+          {androidBottomInset > 0 && (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                bottom: 0,
+                left: panelMargin,
+                right: panelMargin,
+                height: androidBottomInset,
+                backgroundColor: SHEET_BACKGROUND,
+              }}
+            />
+          )}
           <BottomSheet
+            bottomInset={androidBottomInset}
             enablePanDownToClose={true}
             snapPoints={[
               Math.min(height * 0.3, expandedHeight * 0.6),
@@ -83,7 +101,7 @@ const DownloadBottomSheet = ({
             ]}
             containerStyle={{marginHorizontal: panelMargin}}
             ref={bottomSheetRef}
-            backgroundStyle={{backgroundColor: '#141519', borderRadius: 0}}
+            backgroundStyle={{backgroundColor: SHEET_BACKGROUND, borderRadius: 0}}
             handleIndicatorStyle={{backgroundColor: '#a0a0a0', width: 40}}
             onClose={() => setModal(false)}>
             <Pressable className="flex-1" onPress={e => e.stopPropagation()}>
@@ -101,7 +119,7 @@ const DownloadBottomSheet = ({
               <BottomSheetScrollView
                 contentContainerStyle={{
                   paddingHorizontal: 20,
-                  paddingBottom: Math.max(insets.bottom, 16),
+                  paddingBottom: Math.max(insets.bottom - androidBottomInset, 16),
                 }}
                 showsVerticalScrollIndicator={false}>
                 {subtitle &&
@@ -237,7 +255,7 @@ const DownloadBottomSheet = ({
           </BottomSheet>
         </Pressable>
       </GestureHandlerRootView>
-    </Modal>
+    </VegaModal>
   );
 };
 

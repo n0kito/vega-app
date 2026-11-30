@@ -7,6 +7,7 @@ jest.mock('../src/lib/utils/clipboard', () => ({
   setClipboardString: jest.fn(() => true),
 }));
 import DownloadBottomSheet from '../src/components/DownloadBottomSheet';
+import VegaModal from '../src/components/VegaModal';
 import {TextTrackType} from 'react-native-video';
 const mockClose = jest.fn();
 const mockExpand = jest.fn();
@@ -84,6 +85,10 @@ describe('Download sheet actions', () => {
         />,
       );
     });
+    expect(tree.root.findByType(VegaModal).props).toMatchObject({
+      visible: true,
+      transparent: true,
+    });
     expect(mockExpand).toHaveBeenCalled();
     const row = tree.root.findByType(TouchableOpacity);
     await act(async () => row.props.onLongPress());
@@ -114,7 +119,9 @@ describe('Download sheet actions', () => {
       type: 'srt',
       title: 'English',
     });
+    mockClose.mockClear();
     await act(async () => tree.root.findByType(Modal).props.onRequestClose());
+    expect(mockClose).toHaveBeenCalledTimes(1);
     await act(async () => tree.root.findByType('Sheet' as any).props.onClose());
     expect(setModal).toHaveBeenCalledWith(false);
     await act(async () => tree.unmount());
