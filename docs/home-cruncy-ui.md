@@ -561,3 +561,7 @@ Le card dei caroselli e delle ricerche usano 146 dp nelle finestre da 600 dp;
 la barra di navigazione resta in basso con pulsanti centrati. Dettagli, evidenze
 e limiti sono in `tablet-responsive-verification.md`. Fonti metadata e ordine
 dei fallback non cambiano.
+
+### Generi, tag e Altri dettagli in Info
+
+Le etichette della schermata Info vengono confrontate dopo la traduzione. La riga di riepilogo mostra fino a due generi e tre tag distinti, mantenendo l’ordine delle etichette disponibili. In «Altri dettagli», Cast, Studio, Generi, Paese e Regia condividono lo stesso stile per etichette e valori. La finestra mostra le sole righe con dati e la lista completa dei generi disponibili.

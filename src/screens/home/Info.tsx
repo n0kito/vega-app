@@ -39,6 +39,7 @@ import SkeletonLoader from '../../components/Skeleton';
 import {useTranslation} from 'react-i18next';
 import {hasItaBadge} from '../../lib/utils/helpers';
 import {firstTrailerUrl} from '../../lib/utils/trailerUrl';
+import {getInfoBadges, uniqueInfoLabels} from '../../lib/utils/infoLabels';
 import type {
   Info as ProviderInfo,
   PostVariant,
@@ -378,8 +379,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     ],
   );
   const showProviderFallback = useMemo(() => !meta?.name, [meta?.name]);
-  const showMetaDetails = true;
-  const showGenreBadges = true;
 
   const displayTitle = useMemo(() => {
     if (forceProviderTitle) {
@@ -578,7 +577,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     info?.extra?.meta?.status,
   ]);
 
-  const displayTags = useMemo(() => {
+  const localizedTags = useMemo(() => {
     if (!info?.tags || info.tags.length === 0) {
       return [];
     }
@@ -588,7 +587,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       }
       return [statusTag.key ? t(statusTag.key) : statusTag.tag];
     }
-    return info.tags.slice(0, 3).map((tag: string) => {
+    return info.tags.map((tag: string) => {
       const key = info.tagKeys?.[tag];
       return key ? t(key) : tag;
     });
@@ -609,29 +608,17 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       return key ? t(key) : genre;
     });
   }, [info?.genres, info?.tagKeys, t]);
-  const localizedGenres = useMemo(() => {
-    if (!allowProviderGenres || !info?.genres || info.genres.length === 0) {
-      return [];
-    }
-    return providerLocalizedGenres;
-  }, [allowProviderGenres, info?.genres, providerLocalizedGenres]);
-  const badgeGenres = useMemo(() => {
-    if (meta?.genres && meta.genres.length > 0) {
-      return meta.genres.slice(0, 2);
-    }
-    if (isStreamingUnity && providerLocalizedGenres.length > 0) {
-      return providerLocalizedGenres.slice(0, 2);
-    }
-    if (localizedGenres.length > 0) {
-      return localizedGenres.slice(0, 2);
-    }
-    return [];
-  }, [
-    meta?.genres,
-    isStreamingUnity,
-    providerLocalizedGenres,
-    localizedGenres,
-  ]);
+  const localizedGenres = useMemo(
+    () => (allowProviderGenres ? uniqueInfoLabels(providerLocalizedGenres) : []),
+    [allowProviderGenres, providerLocalizedGenres],
+  );
+  const {badgeGenres, badgeTags} = useMemo(() => {
+    const fallbackGenres = isStreamingUnity ? providerLocalizedGenres : localizedGenres;
+    const genres = meta?.genres?.length
+      ? meta.genres.map(genre => t(genre.trim()))
+      : fallbackGenres;
+    return getInfoBadges(genres, localizedTags);
+  }, [meta?.genres, isStreamingUnity, providerLocalizedGenres, localizedGenres, localizedTags, t]);
   const metaCast = useMemo(() => meta?.cast ?? [], [meta?.cast]);
   const providerCast = useMemo(
     () =>
@@ -642,7 +629,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           : [],
     [isStreamingUnity, allowProviderCast, info?.cast],
   );
-  const displayCast = useMemo(
+  const displayCast = useMemo<string[]>(
     () =>
       isStreamingUnity
         ? metaCast.length > 0
@@ -651,27 +638,30 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
         : [...metaCast, ...providerCast],
     [isStreamingUnity, metaCast, providerCast],
   );
-  const hasCast = useMemo(() => displayCast.length > 0, [displayCast]);
-  const showInfoDetails = useMemo(
-    () =>
-      showMetaDetails &&
-      (allowProviderStudio ||
-        (allowProviderGenres && info?.genres && info.genres.length > 0) ||
-        (showProviderFallback &&
-          !hasAnimeExternalIds &&
-          (!!info?.country || !!info?.director))),
-    [
-      showMetaDetails,
-      allowProviderStudio,
-      allowProviderGenres,
-      info?.studio,
-      info?.genres,
-      showProviderFallback,
-      hasAnimeExternalIds,
-      info?.country,
-      info?.director,
-    ],
-  );
+  const showCountryAndDirector = showProviderFallback && !hasAnimeExternalIds;
+  const detailRows = [
+    {
+      key: 'cast',
+      label: t('Cast'),
+      value: displayCast.map(name => name.trim()).filter(Boolean).join(' · '),
+    },
+    {
+      key: 'studio',
+      label: t('Studio'),
+      value: allowProviderStudio ? info?.studio?.trim() : undefined,
+    },
+    {key: 'genres', label: t('Genres'), value: localizedGenres.join(' · ')},
+    {
+      key: 'country',
+      label: t('Country'),
+      value: showCountryAndDirector ? info?.country?.trim() : undefined,
+    },
+    {
+      key: 'director',
+      label: t('Director'),
+      value: showCountryAndDirector ? info?.director?.trim() : undefined,
+    },
+  ];
   const infoStack = route.params?.infoStack ?? [];
   const showInfoBack = infoStack.length > 0;
 
@@ -951,14 +941,13 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                         {badgeRuntime}
                       </Text>
                     )}
-                    {showGenreBadges &&
-                      badgeGenres.map((genre: string) => (
-                        <Text
-                          key={genre}
-                          style={{color: '#b8b8bd', fontFamily: HOME_FONT.regular, fontSize: 12}}>
-                          {genre}
-                        </Text>
-                      ))}
+                    {badgeGenres.map(genre => (
+                      <Text
+                        key={genre}
+                        style={{color: '#b8b8bd', fontFamily: HOME_FONT.regular, fontSize: 12}}>
+                        {genre}
+                      </Text>
+                    ))}
                     {info?.episodesCount ? (
                       <Text style={{color: '#b8b8bd', fontFamily: HOME_FONT.regular, fontSize: 12}}>
                         {t('Episodes: {{count}}', {
@@ -966,7 +955,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                         })}
                       </Text>
                     ) : null}
-                    {displayTags.map((tag: string) => (
+                    {badgeTags.map(tag => (
                       <Text
                         key={tag}
                         style={{color: '#b8b8bd', fontFamily: HOME_FONT.regular, fontSize: 12}}>
@@ -1220,56 +1209,20 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                 <View style={{padding: 24, gap: 16, width: '100%', maxWidth: isTabletDevice ? undefined : 840, alignSelf: 'center'}}>
                   <Text style={{color: 'white', fontFamily: HOME_FONT.heading, fontSize: 24}}>{displayTitle}</Text>
                   <Text style={{color: '#dadada', fontFamily: HOME_FONT.regular, fontSize: 16, lineHeight: 24}}>{synopsis}</Text>
-                  {/* cast  */}
-                  {hasCast && (
-                    <View className="mb-2 w-full flex-row items-start gap-2">
-                      <Text style={{color: 'white', fontFamily: HOME_FONT.bold, fontSize: 14}}>
-                        {t('Cast')}
-                      </Text>
-                      <View className="flex-1 flex-row gap-1 flex-wrap">
-                        {displayCast
-                          .map((actor: string, index: number) => (
-                            <Text
-                              key={`${actor}-${index}`}
-                              style={{color: '#dadada', fontFamily: HOME_FONT.regular, fontSize: 14}}>
-                              {`${index > 0 ? ' · ' : ''}${actor}`}
-                            </Text>
-                          ))}
+                  {detailRows.map(({key, label, value}) =>
+                    value ? (
+                      <View
+                        key={key}
+                        style={{flexDirection: 'row', alignItems: 'flex-start', gap: 8}}>
+                        <Text style={{color: 'white', fontFamily: HOME_FONT.bold, fontSize: 14, lineHeight: 20, maxWidth: '40%'}}>
+                          {label}
+                        </Text>
+                        <Text style={{flex: 1, color: '#dadada', fontFamily: HOME_FONT.regular, fontSize: 14, lineHeight: 20}}>
+                          {value}
+                        </Text>
                       </View>
-                    </View>
+                    ) : null,
                   )}
-                  {showInfoDetails ? (
-                    <View className="mt-2">
-                      {allowProviderStudio ? (
-                        <Text className="text-gray-400 text-xs">
-                          {t('Studio: {{name}}', {name: info.studio})}
-                        </Text>
-                      ) : null}
-                      {allowProviderGenres &&
-                      info?.genres &&
-                      info.genres.length > 0 ? (
-                        <Text className="text-gray-400 text-xs mt-1">
-                          {t('Genres: {{list}}', {
-                            list: localizedGenres.join(' · '),
-                          })}
-                        </Text>
-                      ) : null}
-                      {showProviderFallback &&
-                      !hasAnimeExternalIds &&
-                      info?.country ? (
-                        <Text className="text-gray-400 text-xs mt-1">
-                          {t('Country: {{name}}', {name: info.country})}
-                        </Text>
-                      ) : null}
-                      {showProviderFallback &&
-                      !hasAnimeExternalIds &&
-                      info?.director ? (
-                        <Text className="text-gray-400 text-xs mt-1">
-                          {t('Director: {{name}}', {name: info.director})}
-                        </Text>
-                      ) : null}
-                    </View>
-                  ) : null}
                 </View>
               </ScrollView>}
             </View>
