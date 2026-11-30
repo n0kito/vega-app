@@ -58,9 +58,6 @@ Nota: lo stack WatchHistory e raggiungibile da Settings.
   - status/navigation bar Android nascoste;
   - lock landscape finche il provider resta in fullscreen.
 - In Info, il pulsante X torna alla schermata precedente senza reset dello stack.
-- Su tablet in orizzontale, Info limita l'altezza dell'immagine in base allo
-  spazio della colonna sopra i pulsanti fissi e alla dimensione del testo. La
-  sinossi resta nella colonna scorrevole a sinistra e gli episodi a destra.
 - Info localizza i generi appena arrivano dal provider. Usa le chiavi del
   provider quando presenti e mantiene le etichette senza traduzione.
 - Preferenze: "Show Tab Bar Labels" controlla la visibilita delle etichette nella tab bar; "Show Recently Watched" abilita/disabilita la sezione Continue Watching in Home (attivo di default).
