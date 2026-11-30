@@ -19,7 +19,7 @@ import {
 import {HomeStackParamList, TabStackParamList} from '../../App';
 import LinearGradient from 'react-native-linear-gradient';
 import InfoDialog from '../../components/InfoDialog';
-import InfoAdaptiveLayout from '../../components/InfoAdaptiveLayout';
+import InfoAdaptiveLayout, {getInfoArtworkHeight} from '../../components/InfoAdaptiveLayout';
 import SeasonList, {type InfoPlaybackAction} from '../../components/SeasonList';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {settingsStorage, watchHistoryStorage, watchListStorage} from '../../lib/storage';
@@ -39,7 +39,7 @@ import SkeletonLoader from '../../components/Skeleton';
 import {useTranslation} from 'react-i18next';
 import {hasItaBadge} from '../../lib/utils/helpers';
 import {firstTrailerUrl} from '../../lib/utils/trailerUrl';
-import {getInfoBadges, uniqueInfoLabels} from '../../lib/utils/infoLabels';
+import {getInfoBadges, localizeInfoGenres} from '../../lib/utils/infoLabels';
 import type {
   Info as ProviderInfo,
   PostVariant,
@@ -80,14 +80,16 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const {t} = useTranslation();
   const {addItem, removeItem} = useWatchListStore(state => state);
   const {provider} = useContentStore(state => state);
-  const {width: windowWidth, height: windowHeight} = useWindowDimensions();
+  const {width: windowWidth, height: windowHeight, fontScale} = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const menu = useRef<VegaMenuHandle>(null);
   const {isTabletDevice} = useAdaptiveNavigation();
   const [contentWidth, setContentWidth] = useState(windowWidth);
   const [contentHeight, setContentHeight] = useState(windowHeight);
+  const [summaryViewportHeight, setSummaryViewportHeight] = useState(0);
   const tabletLandscape = isTabletDevice && contentWidth > contentHeight && contentWidth >= 900;
   const summaryWidth = tabletLandscape ? contentWidth * 0.63 : contentWidth;
+  const toolbarHeight = insets.top + 56;
   const playbackActionRef = useRef<(() => void) | null>(null);
   const [playbackAction, setPlaybackAction] = useState<InfoPlaybackAction | null>(null);
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -129,11 +131,12 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     }),
     [activeLink, activePoster, route.params, selectedVariantLink],
   );
-  const infoHeaderHeight = useMemo(() => {
-    const width =
-      Number.isFinite(summaryWidth) && summaryWidth > 0 ? summaryWidth : 390;
-    return Math.round(width * (isTabletDevice ? 9 / 16 : 3 / 2));
-  }, [summaryWidth, isTabletDevice]);
+  const infoHeaderHeight = getInfoArtworkHeight(
+    summaryWidth,
+    isTabletDevice,
+    tabletLandscape ? summaryViewportHeight || contentHeight - toolbarHeight - 72 : undefined,
+    fontScale,
+  );
   const toolbarOpacity = scrollY.interpolate({
     inputRange: [Math.max(0, infoHeaderHeight - insets.top - 260), Math.max(1, infoHeaderHeight - insets.top - 180)],
     outputRange: [0, 1],
@@ -599,26 +602,19 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     statusTag?.tag,
     t,
   ]);
-  const providerLocalizedGenres = useMemo(() => {
-    if (!info?.genres || info.genres.length === 0) {
-      return [];
-    }
-    return info.genres.map((genre: string) => {
-      const key = info.tagKeys?.[genre];
-      return key ? t(key) : genre;
-    });
-  }, [info?.genres, info?.tagKeys, t]);
-  const localizedGenres = useMemo(
-    () => (allowProviderGenres ? uniqueInfoLabels(providerLocalizedGenres) : []),
-    [allowProviderGenres, providerLocalizedGenres],
+  const translateGenre = useCallback(
+    (key: string, fallback: string) => t(key, {defaultValue: fallback}),
+    [t],
   );
+  const providerLocalizedGenres = useMemo(
+    () => localizeInfoGenres(info?.genres ?? [], translateGenre, info?.tagKeys),
+    [info?.genres, info?.tagKeys, translateGenre],
+  );
+  const localizedGenres = allowProviderGenres ? providerLocalizedGenres : [];
   const {badgeGenres, badgeTags} = useMemo(() => {
-    const fallbackGenres = isStreamingUnity ? providerLocalizedGenres : localizedGenres;
-    const genres = meta?.genres?.length
-      ? meta.genres.map(genre => t(genre.trim()))
-      : fallbackGenres;
-    return getInfoBadges(genres, localizedTags);
-  }, [meta?.genres, isStreamingUnity, providerLocalizedGenres, localizedGenres, localizedTags, t]);
+    const enhancedGenres = localizeInfoGenres(meta?.genres ?? [], translateGenre);
+    return getInfoBadges(enhancedGenres.length > 0 ? enhancedGenres : providerLocalizedGenres, localizedTags);
+  }, [meta?.genres, providerLocalizedGenres, localizedTags, translateGenre]);
   const metaCast = useMemo(() => meta?.cast ?? [], [meta?.cast]);
   const providerCast = useMemo(
     () =>
@@ -820,7 +816,8 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             ) : null}
             </View>
           </View>
-          <InfoAdaptiveLayout landscape={tabletLandscape} scrollY={scrollY} toolbarHeight={insets.top + 56}
+          <InfoAdaptiveLayout landscape={tabletLandscape} scrollY={scrollY} toolbarHeight={toolbarHeight}
+            onSummaryViewportHeight={setSummaryViewportHeight}
             onScrollStart={() => menu.current?.dismiss(false)}
             refreshControl={<RefreshControl colors={[primary]} tintColor={primary} progressBackgroundColor="black" refreshing={refreshing} onRefresh={handleRefresh} />}
             tabs={(<View accessibilityRole="tablist" style={{backgroundColor: 'black', flexDirection: 'row', justifyContent: tabletLandscape ? 'center' : 'flex-start', borderBottomWidth: 1, borderBottomColor: '#23252b', marginBottom: 0}}>
@@ -861,7 +858,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                     locations={[0, 0.45, 1]}
                     style={{position: 'absolute', top: 0, bottom: 0, left: 0, right: 0}}
                   />
-                  <View style={{alignItems: isTabletDevice ? 'flex-start' : 'center', paddingHorizontal: 24, paddingTop: insets.top + 72, paddingBottom: 16, gap: 12}}>
+                  <View style={{alignItems: isTabletDevice ? 'flex-start' : 'center', paddingHorizontal: 24, paddingTop: tabletLandscape ? 24 : insets.top + 72, paddingBottom: 16, gap: 12}}>
                     {logoImage ? (
                       <RemoteLogo
                         align={isTabletDevice ? 'left' : 'center'}

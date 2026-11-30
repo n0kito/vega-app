@@ -18,6 +18,21 @@ export function uniqueInfoLabels(
   return unique;
 }
 
+export function localizeInfoGenres(
+  genres: readonly string[],
+  translate: (key: string, fallback: string) => string,
+  keys?: Readonly<Record<string, string>>,
+) {
+  return uniqueInfoLabels(genres.map(rawGenre => {
+    const genre = rawGenre.trim();
+    if (!genre) {
+      return '';
+    }
+    const key = keys?.[rawGenre] || keys?.[genre];
+    return translate(typeof key === 'string' && key.trim() ? key : genre, genre);
+  }));
+}
+
 export function getInfoBadges(
   localizedGenres: readonly string[],
   localizedTags: readonly string[],
