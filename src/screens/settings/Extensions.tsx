@@ -12,6 +12,7 @@ import {
   Alert,
   RefreshControl,
   Image,
+  useWindowDimensions,
 } from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {SettingsStackParamList} from '../../App';
@@ -78,6 +79,7 @@ const isSameProvider = (
 
 const Extensions = ({navigation}: Props) => {
   const {t} = useTranslation();
+  const {width: windowWidth, fontScale} = useWindowDimensions();
   const {primary} = useThemeStore(state => state);
   const {
     provider: activeExtensionProvider,
@@ -409,36 +411,47 @@ const Extensions = ({navigation}: Props) => {
       isSameProvider(info.provider, item),
     );
     const hasUpdate = updateInfo?.hasUpdate || false;
+    const actionCount = activeTab === 'installed' ? (item.hasSettings ? 4 : 3) : 1;
+    const actionsWidth = actionCount * 36 + (actionCount - 1) * 12;
+    const cardInsets = 2 * (16 + 20 + 1);
+    const minimumInfoWidth = 48 + 16 + 128 * fontScale;
+    const stackActions = windowWidth < cardInsets + minimumInfoWidth + 16 + actionsWidth;
 
     return (
       <View
         className="bg-tertiary rounded-2xl p-5 py-3 mb-4 mx-4 shadow-lg border border-quaternary"
         style={{elevation: 4}}>
-        <View className="flex-row items-center mb-4 gap-4 justify-between">
-          {/* Left: Icon */}
-          {item.icon ? (
-            <Image
-              source={{uri: item.icon}}
-              className="w-12 h-12 rounded-none border-2 bg-quaternary"
-              style={{resizeMode: 'cover', borderColor: primary}}
-            />
-          ) : (
-            <View className="px-3 py-2 bg-quaternary rounded-none border border-gray-700">
-              <RenderProviderFlagIcon type={item.type} />
-            </View>
-          )}
-          {/* Middle: Info */}
-          <View className="flex-1 mx-3">
-            <View className="flex-row items-center flex-wrap">
+        <View
+          className="mb-4 gap-4"
+          style={stackActions ? undefined : {flexDirection: 'row', alignItems: 'center'}}>
+          <View
+            className="flex-row items-center gap-4"
+            style={stackActions ? {width: '100%'} : {flex: 1, minWidth: 0}}>
+            {/* Left: Icon */}
+            {item.icon ? (
+              <Image
+                source={{uri: item.icon}}
+                className="w-12 h-12 rounded-none border-2 bg-quaternary"
+                style={{resizeMode: 'cover', borderColor: primary}}
+              />
+            ) : (
+              <View className="px-3 py-2 bg-quaternary rounded-none border border-gray-700">
+                <RenderProviderFlagIcon type={item.type} />
+              </View>
+            )}
+            {/* Middle: Info */}
+            <View style={{flex: 1, minWidth: 0}}>
               <Text
                 style={settingsPresentation.bold}
+                numberOfLines={1}
+                ellipsizeMode="tail"
                 className="text-white text-lg font-bold tracking-wide">
                 {item.display_name || t('Unknown Provider')}
               </Text>
               {hasUpdate && updateInfo && (
                 <View
-                  style={{backgroundColor: primary}}
-                  className="px-2 py-0.5 rounded-full ml-1">
+                  style={{backgroundColor: primary, alignSelf: 'flex-start'}}
+                  className="px-2 py-0.5 rounded-full">
                   <Text
                     style={settingsPresentation.bold}
                     className="text-xs text-white font-semibold bg-gray-800">
@@ -446,29 +459,31 @@ const Extensions = ({navigation}: Props) => {
                   </Text>
                 </View>
               )}
-            </View>
-            <Text
-              style={settingsPresentation.body}
-              className="text-gray-400 text-sm ">
-              {t('Version')}{' '}
-              <Text
-                style={settingsPresentation.medium}
-                className="text-white font-medium">
-                {item.version || t('Unknown')}
-              </Text>{' '}
-              • {item.type || t('Unknown')}
-            </Text>
-            {item.source?.author && (
               <Text
                 style={settingsPresentation.body}
-                className="text-gray-500 text-xs"
-                numberOfLines={1}>
-                {item.source.author}
+                className="text-gray-400 text-sm ">
+                {t('Version')}{' '}
+                <Text
+                  style={settingsPresentation.medium}
+                  className="text-white font-medium">
+                  {item.version || t('Unknown')}
+                </Text>{' '}
+                • {item.type || t('Unknown')}
               </Text>
-            )}
+              {item.source?.author && (
+                <Text
+                  style={settingsPresentation.body}
+                  className="text-gray-500 text-xs"
+                  numberOfLines={1}>
+                  {item.source.author}
+                </Text>
+              )}
+            </View>
           </View>
           {/* Right: Buttons */}
-          <View className="flex-row gap-3 items-center">
+          <View
+            className="flex-row gap-3 items-center"
+            style={{alignSelf: stackActions ? 'flex-end' : undefined, flexShrink: 0}}>
             {activeTab === 'installed' ? (
               <>
                 {item.hasSettings && (

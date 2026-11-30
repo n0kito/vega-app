@@ -16,6 +16,10 @@ Informazioni diventa scorrevole. Le tile provider hanno larghezza limitata
 e altezza minima adattata alla dimensione del testo, senza un contenitore
 interno alto il 100% che ne dilaterebbe la riga.
 
+In Gestione provider, il nome usa una sola riga e riceve lo spazio disponibile
+tra icona e comandi. Su schermi stretti o con testo ingrandito, i comandi
+possono passare alla riga seguente per lasciare il nome leggibile.
+
 Non cambiano persistenza, login, gestione delle chiavi, azioni sui provider,
 impostazioni di rete o preferenze dei metadata. Il confronto sintattico dei
 callback UI, dei flag dei campi password e degli stati disabled/editable
