@@ -1,6 +1,7 @@
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Image, type ImageStyle, type StyleProp} from 'react-native';
-import {SvgUri} from 'react-native-svg';
+import {fetchText, parse, SvgAst, type JsxAST} from 'react-native-svg';
+import {inlineStyles} from 'react-native-svg/css';
 import {isSvgArtworkUri} from '../lib/services/artworkSelection';
 
 type RemoteLogoProps = {
@@ -21,21 +22,56 @@ export default function RemoteLogo({
   onError,
   onLoad,
   style,
-}: RemoteLogoProps): React.JSX.Element {
+}: RemoteLogoProps): React.JSX.Element | null {
   const [intrinsic, setIntrinsic] = useState<{uri: string; width: number; height: number} | null>(null);
+  const [loadedSvg, setLoadedSvg] = useState<{uri: string; ast: JsxAST} | null>(null);
+  const svgUri = isSvgArtworkUri(uri) ? uri : '';
+  const callbacks = useRef({onError, onLoad});
+
+  useEffect(() => {
+    callbacks.current = {onError, onLoad};
+  }, [onError, onLoad]);
+
+  useEffect(() => {
+    setLoadedSvg(null);
+    if (!svgUri) {
+      return;
+    }
+    let active = true;
+    fetchText(svgUri).then(xml => {
+      if (!active) {
+        return;
+      }
+      const ast = xml ? parse(xml, inlineStyles) : null;
+      if (ast?.tag !== 'svg' || !ast.children.some(child => typeof child !== 'string')) {
+        callbacks.current.onError();
+        return;
+      }
+      setLoadedSvg({uri: svgUri, ast});
+      callbacks.current.onLoad?.();
+    }).catch(() => {
+      if (active) {
+        callbacks.current.onError();
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [svgUri]);
+
   const imageWidth = align === 'left' && intrinsic?.uri === uri
     ? Math.min(width, height * intrinsic.width / intrinsic.height) : width;
-  if (isSvgArtworkUri(uri)) {
-    return (
-      <SvgUri
-        uri={uri}
-        preserveAspectRatio={align === 'left' ? 'xMinYMid meet' : 'xMidYMid meet'}
-        width={width}
-        height={height}
-        onError={onError}
-        onLoad={onLoad}
+  if (svgUri) {
+    return loadedSvg?.uri === svgUri ? (
+      <SvgAst
+        ast={loadedSvg.ast}
+        override={{
+          preserveAspectRatio: align === 'left' ? 'xMinYMid meet' : 'xMidYMid meet',
+          width,
+          height,
+        }}
       />
-    );
+    ) : null;
   }
 
   return (

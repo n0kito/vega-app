@@ -31,6 +31,9 @@ prefisso `info-crunch-`. Nessun artefatto binario e incluso in Git.
 La copertina usa la larghezza misurata del contenitore e le proporzioni
 del riferimento; il blocco titolo puo crescere per testi ingranditi.
 Logo centrato, titolo testuale senza taglio forzato, voto conservato.
+Il renderer condiviso con la Home applica il CSS interno dei loghi SVG.
+Un errore di download o di parsing fa avanzare il recupero artwork esistente.
+La scheda mostra il titolo testuale se esaurisce i candidati.
 La toolbar rispetta gli inset e interpola sfondo/titolo durante lo scroll.
 Chiudi conserva il ritorno allo stack originario; Indietro tra opere
 correlate conserva la navigazione precedente.
