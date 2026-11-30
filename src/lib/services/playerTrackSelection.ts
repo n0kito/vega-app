@@ -98,15 +98,22 @@ const toSelection = (
       : listIndex,
 });
 
+export const pickItalianAudioTrack = (
+  tracks: PlayerTrackLike[],
+): InitialTrackSelection | undefined => {
+  const index = tracks.findIndex(track => hasLanguage(track, 'it'));
+  return index < 0 ? undefined : toSelection(tracks, index);
+};
+
 export const pickInitialAudioTrack = (
   tracks: PlayerTrackLike[],
 ): InitialTrackSelection | undefined => {
   if (tracks.length === 0) {
     return undefined;
   }
-  const italian = tracks.findIndex(track => hasLanguage(track, 'it'));
-  if (italian >= 0) {
-    return toSelection(tracks, italian);
+  const italian = pickItalianAudioTrack(tracks);
+  if (italian) {
+    return italian;
   }
   const english = tracks.findIndex(track => hasLanguage(track, 'en'));
   if (english >= 0) {

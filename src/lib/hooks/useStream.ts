@@ -1,5 +1,5 @@
 import {useQuery} from '@tanstack/react-query';
-import {useState, useEffect, useCallback, useMemo} from 'react';
+import {useState, useEffect, useCallback, useMemo, useRef} from 'react';
 import {Platform, ToastAndroid} from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import {providerManager} from '../services/ProviderManager';
@@ -21,8 +21,14 @@ type SubtitleTrack = {
   language?: string;
   type?: string;
   uri?: string;
+  inlineVtt?: string;
   headers?: Record<string, string>;
 };
+
+export const isVidSrcPkStream = (stream?: Stream) =>
+  stream?.server === 'VidSrc.pk' && stream.type === 'm3u8';
+
+const EMPTY_STREAMS: Stream[] = [];
 
 const SUBTITLE_CACHE_DIR = FileSystem.cacheDirectory
   ? `${FileSystem.cacheDirectory}subtitles/`
@@ -99,6 +105,24 @@ const resolveSubtitleTrack = async (
   cacheDir: string | null,
 ): Promise<SubtitleTrack> => {
   const uri = typeof track.uri === 'string' ? track.uri.trim() : '';
+  const inlineVtt = track.inlineVtt;
+  if (
+    cacheDir &&
+    typeof inlineVtt === 'string' &&
+    inlineVtt.length <= 512 * 1024 &&
+    /^WEBVTT\b/.test(inlineVtt.trimStart())
+  ) {
+    const fileUri = `${cacheDir}${hashString(inlineVtt)}-inline.vtt`;
+    try {
+      const info = await FileSystem.getInfoAsync(fileUri);
+      if (!info.exists || getFileInfoSize(info) <= 0) {
+        await FileSystem.writeAsStringAsync(fileUri, inlineVtt);
+      }
+      return {...track, uri: fileUri, headers: undefined};
+    } catch {
+      return {...track, uri: undefined, headers: undefined};
+    }
+  }
   console.log('[subs] track input', {
     title: track.title,
     language: track.language,
@@ -179,7 +203,7 @@ const resolveExternalSubtitles = async (
   console.log('[subs] resolved external subtitles', {
     count: resolved.length,
   });
-  return resolved.map(track => ({
+  return resolved.filter(track => !!track.uri).map(track => ({
     title: track.title,
     language: track.language,
     type: track.type,
@@ -195,16 +219,29 @@ export const useStream = ({
 }: UseStreamOptions) => {
   const providerValue = routeParams?.providerValue || provider;
   const providerCacheScope = getProviderCacheScope(providerValue);
+  const episodeLink = activeEpisode?.link;
+  const contentType = routeParams?.type;
+  const contentKey = JSON.stringify([
+    episodeLink,
+    contentType,
+    providerValue,
+    providerCacheScope,
+    routeParams?.directUrl,
+  ]);
+  const initializedContent = useRef<string | undefined>(undefined);
   const [selectedStream, setSelectedStream] = useState<Stream>({
     server: '',
     link: '',
     type: '',
   });
+  const [subtitleStreams, setSubtitleStreams] = useState(EMPTY_STREAMS);
+  const includesVidSrcSubtitles = isVidSrcPkStream(selectedStream);
   const [externalSubs, setExternalSubs] = useState<any[]>([]);
 
   const {
-    data: streamData = [],
+    data: streamData = EMPTY_STREAMS,
     isLoading,
+    isFetching,
     error,
     refetch,
   } = useQuery<Stream[], Error>({
@@ -214,8 +251,9 @@ export const useStream = ({
       routeParams?.type,
       providerValue,
       providerCacheScope,
+      routeParams?.directUrl,
     ],
-    queryFn: async () => {
+    queryFn: async ({signal}) => {
       if (!activeEpisode?.link) {
         return [];
       }
@@ -254,11 +292,10 @@ export const useStream = ({
       }
 
       // Fetch streams from provider
-      const controller = new AbortController();
       const data = await providerManager.getStream({
         link: activeEpisode.link,
         type: routeParams?.type,
-        signal: controller.signal,
+        signal,
         providerValue,
       });
 
@@ -300,21 +337,82 @@ export const useStream = ({
     refetchOnWindowFocus: false,
   });
 
-  // Update selected stream when data changes
+  const resolveVidSrcPlayback = useCallback(
+    async (
+      stream: Stream,
+      signal: AbortSignal,
+      previousUrl?: string,
+    ): Promise<Stream | undefined> => {
+      if (!episodeLink || signal.aborted) {
+        return;
+      }
+      const refreshed = await providerManager.refreshVidSrcPkPlayback({
+        stream,
+        previousUrl,
+        signal,
+        providerValue,
+      });
+      if (signal.aborted) {
+        return;
+      }
+      const isFresh = (candidate?: Stream) =>
+        candidate &&
+        isVidSrcPkStream(candidate) &&
+        candidate.link &&
+        candidate.link !== stream.link &&
+        candidate.link !== previousUrl;
+      if (refreshed !== null) {
+        return isFresh(refreshed) ? refreshed : undefined;
+      }
+      const streams = await providerManager.getStream({
+        link: episodeLink,
+        type: contentType,
+        signal,
+        providerValue,
+      });
+      return signal.aborted ? undefined : streams?.find(isFresh);
+    },
+    [contentType, episodeLink, providerValue],
+  );
+
+  // Refresh the menu without replacing the active source or interrupting playback.
+  // A menu refresh must not rebuild an already playing native subtitle source.
+  const subtitleSelection = useRef<Stream | undefined>(undefined);
+  useEffect(() => {
+    if (selectedStream.link && subtitleSelection.current !== selectedStream) {
+      subtitleSelection.current = selectedStream;
+      setSubtitleStreams(streamData);
+    }
+  }, [selectedStream, streamData]);
+
+  useEffect(() => {
+    if (streamData.length && initializedContent.current !== contentKey) {
+      initializedContent.current = contentKey;
+      setSelectedStream(streamData[0]);
+    }
+  }, [contentKey, streamData]);
+
   useEffect(() => {
     let isActive = true;
 
     const updateStreams = async () => {
-      if (streamData && streamData.length > 0) {
-        setSelectedStream(streamData[0]);
-
+      if (subtitleStreams.length > 0) {
         // Extract external subtitles (preserve stream headers for protected files)
         const subs: SubtitleTrack[] = [];
-        streamData.forEach(stream => {
+        const subtitleUris = new Set<string>();
+        subtitleStreams.forEach(stream => {
           if (stream?.subtitles?.length && stream.subtitles.length > 0) {
             stream.subtitles.forEach(track => {
+              if (
+                (track.inlineVtt && !includesVidSrcSubtitles) ||
+                subtitleUris.has(track.uri)
+              ) {
+                return;
+              }
+              subtitleUris.add(track.uri);
               subs.push({
                 ...track,
+                title: track.inlineVtt ? `${track.title} (VidSrc.pk)` : track.title,
                 headers:
                   stream.headers && typeof stream.headers === 'object'
                     ? stream.headers
@@ -324,7 +422,7 @@ export const useStream = ({
           }
         });
         console.log('[subs] extracted subtitles from streams', {
-          streams: streamData.length,
+          streams: subtitleStreams.length,
           subtitles: subs.length,
         });
 
@@ -349,22 +447,25 @@ export const useStream = ({
     return () => {
       isActive = false;
     };
-  }, [streamData]);
+  }, [includesVidSrcSubtitles, subtitleStreams]);
 
   // Handle errors
   useEffect(() => {
-    if (error) {
+    if (error && !streamData.length) {
       console.error('Stream fetch error:', error);
       ToastAndroid.show(
         error.message || i18n.t('No stream found, try again later'),
         ToastAndroid.SHORT,
       );
     }
-  }, [error]);
+  }, [error, streamData.length]);
 
-  const switchToNextStream = () => {
+  const switchToNextStream = useCallback(() => {
     if (streamData && streamData.length > 0) {
-      const currentIndex = streamData.indexOf(selectedStream);
+      const currentIndex = streamData.findIndex(stream =>
+        stream.link === selectedStream.link ||
+        (isVidSrcPkStream(stream) && isVidSrcPkStream(selectedStream)),
+      );
       if (currentIndex < streamData.length - 1) {
         setSelectedStream(streamData[currentIndex + 1]);
         ToastAndroid.show(
@@ -375,17 +476,22 @@ export const useStream = ({
       }
     }
     return false;
-  };
+  }, [selectedStream, streamData]);
 
   return {
     streamData,
     selectedStream,
     setSelectedStream,
     externalSubs,
+    hasStreamSubtitles: subtitleStreams.some(stream =>
+      stream.subtitles?.some(track => !track.inlineVtt || includesVidSrcSubtitles),
+    ),
     setExternalSubs,
     isLoading,
+    isFetching,
     error,
     refetch,
+    resolveVidSrcPlayback,
     switchToNextStream,
   };
 };

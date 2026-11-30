@@ -83,7 +83,11 @@ import {
   sameWatchContent,
   watchProgressKey,
 } from '../../lib/storage/SharedAnimeWatchIdentity';
-import {useStream, useVideoSettings} from '../../lib/hooks/useStream';
+import {
+  isVidSrcPkStream,
+  useStream,
+  useVideoSettings,
+} from '../../lib/hooks/useStream';
 import {useContentInfo} from '../../lib/hooks/useContentInfo';
 import {
   usePlayerProgress,
@@ -128,6 +132,7 @@ import {
 import {resolveAnimeExternalIds} from '../../lib/providers/externalIds';
 import {
   pickInitialAudioTrack,
+  pickItalianAudioTrack,
   mergeSubtitleTracks,
   pickItalianForcedSubtitle,
 } from '../../lib/services/playerTrackSelection';
@@ -153,6 +158,7 @@ const exitFullScreen = () => {
 
 const STREAM_RETRY_COOLDOWN_MS = 3000;
 const STREAM_START_TIMEOUT_MS = 8000;
+const VIDSRC_START_TIMEOUT_MS = 25000;
 const TORRENT_START_CHECK_INTERVAL_MS = 10000;
 const TORRENT_START_STALL_TIMEOUT_MS = 60000;
 const TORRENT_START_MAX_TIMEOUT_MS = 300000;
@@ -208,6 +214,8 @@ const Player = ({route}: Props): React.JSX.Element => {
   // Player ref
   const playerRef = useRef<VideoRef>(null!);
   const hasSetInitialAudioTrackRef = useRef(false);
+  const manualAudioSelectionRef = useRef(false);
+  const hasSelectedItalianAudioRef = useRef(false);
   const hasSetInitialTextTrackRef = useRef(false);
   const loadedDurationRef = useRef(0);
   const streamRetryRef = useRef({
@@ -301,10 +309,13 @@ const Player = ({route}: Props): React.JSX.Element => {
     selectedStream,
     setSelectedStream,
     externalSubs,
+    hasStreamSubtitles: hasExpectedExternalSubs,
     setExternalSubs,
     isLoading: streamLoading,
+    isFetching: streamsFetching,
     error: streamError,
     refetch,
+    resolveVidSrcPlayback,
     switchToNextStream,
   } = useStream({
     activeEpisode,
@@ -312,16 +323,30 @@ const Player = ({route}: Props): React.JSX.Element => {
     provider: provider.value,
   });
   const [resolvedPlayback, setResolvedPlayback] = useState<{
+    selection: Stream;
     stream: Stream;
     url: string;
     drm?: PlayerDrm;
   } | null>(null);
   // Never pair a previous URL/license with a newly selected stream's format/headers.
   const playback =
-    resolvedPlayback?.stream === selectedStream ? resolvedPlayback : null;
+    resolvedPlayback?.selection === selectedStream ? resolvedPlayback : null;
   const processedStreamUrl = playback?.url || '';
   const processedDrm = playback?.drm;
   const [isResolvingStream, setIsResolvingStream] = useState(false);
+  const [failedVidSrcStream, setFailedVidSrcStream] = useState<Stream>();
+  const [vidSrcReload, setVidSrcReload] = useState<{
+    selection: Stream;
+    previousUrl: string;
+  }>();
+  const vidSrcFailure = useRef<{selection: Stream; url: string} | undefined>(
+    undefined,
+  );
+  const isVidSrc = isVidSrcPkStream(selectedStream);
+  const vidSrcPreviousUrl =
+    vidSrcReload?.selection === selectedStream
+      ? vidSrcReload.previousUrl
+      : undefined;
   const [torrentState, setTorrentState] = useState('');
   const [torrentDownloaded, setTorrentDownloaded] = useState(0);
   const [torrentDownloadSpeed, setTorrentDownloadSpeed] = useState(0);
@@ -373,6 +398,7 @@ const Player = ({route}: Props): React.JSX.Element => {
 
   useEffect(() => {
     let active = true;
+    const resolution = new AbortController();
 
     const stopCurrentTorrent = async () => {
       if (torrentProgressRef.current) {
@@ -388,8 +414,11 @@ const Player = ({route}: Props): React.JSX.Element => {
 
     const resolveStream = async () => {
       await stopCurrentTorrent();
+      if (!active) {
+        return;
+      }
       torrentDownloadedBytesRef.current = 0;
-      if (!active || !selectedStream?.link) {
+      if (!selectedStream?.link) {
         setResolvedPlayback(null);
         setIsResolvingStream(false);
         return;
@@ -422,12 +451,41 @@ const Player = ({route}: Props): React.JSX.Element => {
         selectedStream.type === 'torrent' ||
         selectedStream.link.startsWith('magnet:');
       if (!isTorrent) {
-        setResolvedPlayback({
-          stream: selectedStream,
-          url: selectedStream.link,
-          drm,
-        });
-        setIsResolvingStream(false);
+        if (isVidSrc) {
+          setResolvedPlayback(null);
+          setFailedVidSrcStream(undefined);
+          setIsResolvingStream(false);
+        }
+        try {
+          const stream = isVidSrc
+            ? await resolveVidSrcPlayback(
+                selectedStream,
+                resolution.signal,
+                vidSrcPreviousUrl,
+              )
+            : selectedStream;
+          if (!active) {
+            return;
+          }
+          if (stream) {
+            setResolvedPlayback({
+              selection: selectedStream,
+              stream,
+              url: stream.link,
+              drm,
+            });
+          } else {
+            setFailedVidSrcStream(selectedStream);
+          }
+        } catch {
+          if (active) {
+            setFailedVidSrcStream(selectedStream);
+          }
+        } finally {
+          if (active) {
+            setIsResolvingStream(false);
+          }
+        }
         return;
       }
 
@@ -471,7 +529,11 @@ const Player = ({route}: Props): React.JSX.Element => {
           fileIndex,
         );
         if (active) {
-          setResolvedPlayback({stream: selectedStream, url: streamUrl});
+          setResolvedPlayback({
+            selection: selectedStream,
+            stream: selectedStream,
+            url: streamUrl,
+          });
           setIsResolvingStream(false);
         }
       } catch (torrentError) {
@@ -494,12 +556,21 @@ const Player = ({route}: Props): React.JSX.Element => {
     });
     return () => {
       active = false;
+      resolution.abort();
       stopCurrentTorrent().catch(error => {
         console.error('Failed to stop current torrent:', error);
       });
     };
-    // switchToNextStream changes identity on each render in useStream.
-  }, [findTorrentVideoFile, navigation, selectedStream, t]);
+    // A refresh can change fallback candidates without changing the selected source.
+  }, [
+    findTorrentVideoFile,
+    isVidSrc,
+    navigation,
+    resolveVidSrcPlayback,
+    selectedStream,
+    t,
+    vidSrcPreviousUrl,
+  ]);
 
   // Custom hooks for video settings
   const {
@@ -543,6 +614,21 @@ const Player = ({route}: Props): React.JSX.Element => {
     handleLockedScreenTap,
     unlockButtonTimerRef,
   } = usePlayerSettings();
+  const hasOpenedServerMenu = useRef(false);
+
+  useEffect(() => {
+    if (!showSettings || activeTab !== 'server') {
+      hasOpenedServerMenu.current = false;
+      return;
+    }
+    if (hasOpenedServerMenu.current) {
+      return;
+    }
+    hasOpenedServerMenu.current = true;
+    if (!streamData.some(isVidSrcPkStream)) {
+      refetch({cancelRefetch: false});
+    }
+  }, [activeTab, refetch, showSettings, streamData]);
 
   // Custom hook for progress handling
   const {videoPositionRef, handleProgress} = usePlayerProgress({
@@ -630,14 +716,6 @@ const Player = ({route}: Props): React.JSX.Element => {
     () => settingsStorage.showMediaControls(),
     [],
   );
-  const hasExpectedExternalSubs = useMemo(() => {
-    if (!streamData || streamData.length === 0) {
-      return false;
-    }
-    return streamData.some(
-      stream => Array.isArray(stream?.subtitles) && stream.subtitles.length > 0,
-    );
-  }, [streamData]);
   const isSubtitleGatePending = hasExpectedExternalSubs && !subtitleGatePassed;
   const isPreparingPlayer =
     streamLoading || isSubtitleGatePending || isResolvingStream;
@@ -647,8 +725,12 @@ const Player = ({route}: Props): React.JSX.Element => {
         textTracks || [],
         externalSubs || [],
         Platform.OS === 'ios',
+      ).filter(
+        track =>
+          track.source === 'external' ||
+          !selectedStream.vidsrcPk?.standaloneSubtitleNames?.includes(track.title || ''),
       ),
-    [textTracks, externalSubs],
+    [textTracks, externalSubs, selectedStream.vidsrcPk],
   );
   const [subtitleTimingOpen, setSubtitleTimingOpen] = useState(false);
   const timingContentKey = activeEpisode?.link || route.params?.directUrl || '';
@@ -1490,16 +1572,47 @@ const Player = ({route}: Props): React.JSX.Element => {
     }
   }, [navigation, setShowControls, switchToNextStream, t]);
 
+  const recoverVidSrc = useCallback(() => {
+    if (!processedStreamUrl) {
+      return;
+    }
+    const previousFailure = vidSrcFailure.current;
+    if (previousFailure?.selection === selectedStream) {
+      if (previousFailure.url === processedStreamUrl) {
+        return;
+      }
+      setResolvedPlayback(null);
+      setFailedVidSrcStream(selectedStream);
+      setShowControls(true);
+      return;
+    }
+    vidSrcFailure.current = {selection: selectedStream, url: processedStreamUrl};
+    setResolvedPlayback(null);
+    setVidSrcReload({selection: selectedStream, previousUrl: processedStreamUrl});
+    setShowControls(true);
+  }, [processedStreamUrl, selectedStream, setShowControls]);
+
   const armStreamStartupGuard = useCallback(
     (reason: string) => {
-      if (isPreparingPlayer || !selectedStream?.link) {
+      if (
+        isPreparingPlayer ||
+        !selectedStream?.link ||
+        (isVidSrc && !processedStreamUrl)
+      ) {
         clearStreamStartupGuard();
         return;
       }
 
       const guardKey = `${activeEpisode?.link || ''}|${
-        selectedStream.link
+        processedStreamUrl || selectedStream.link
       }|${videoReloadNonce}`;
+      if (
+        streamStartupGuardKeyRef.current === guardKey &&
+        streamStartupProgressSeenRef.current &&
+        reason !== 'load-start'
+      ) {
+        return;
+      }
       streamStartupGuardKeyRef.current = guardKey;
       streamStartupProgressSeenRef.current = false;
       clearStreamStartupGuard();
@@ -1542,6 +1655,10 @@ const Player = ({route}: Props): React.JSX.Element => {
           }
         }
 
+        if (isVidSrc) {
+          recoverVidSrc();
+          return;
+        }
         console.warn('[player] stream startup timeout', {
           reason,
           server: selectedStream?.server,
@@ -1555,7 +1672,9 @@ const Player = ({route}: Props): React.JSX.Element => {
           ? TORRENT_START_CHECK_INTERVAL_MS
           : selectedStream.drm
             ? DRM_START_TIMEOUT_MS
-            : STREAM_START_TIMEOUT_MS,
+            : isVidSrc
+              ? VIDSRC_START_TIMEOUT_MS
+              : STREAM_START_TIMEOUT_MS,
       );
     },
     [
@@ -1563,6 +1682,9 @@ const Player = ({route}: Props): React.JSX.Element => {
       clearStreamStartupGuard,
       handleStartupTimeoutFallback,
       isPreparingPlayer,
+      isVidSrc,
+      processedStreamUrl,
+      recoverVidSrc,
       selectedStream?.link,
       selectedStream?.drm,
       selectedStream?.server,
@@ -1605,6 +1727,11 @@ const Player = ({route}: Props): React.JSX.Element => {
   // Memoized error handler
   const handleVideoError = useCallback(
     async (e: any) => {
+      if (isVidSrc) {
+        clearStreamStartupGuard();
+        recoverVidSrc();
+        return;
+      }
       // DRM errors can contain license URLs or credentials; keep them out of logs.
       if (!selectedStream?.drm) {
         console.log('PlayerError', e);
@@ -1682,7 +1809,9 @@ const Player = ({route}: Props): React.JSX.Element => {
       activeEpisode?.link,
       clearStreamStartupGuard,
       extractHttpStatus,
+      isVidSrc,
       navigation,
+      recoverVidSrc,
       refetch,
       selectedStream?.server,
       selectedStream?.drm,
@@ -1706,9 +1835,13 @@ const Player = ({route}: Props): React.JSX.Element => {
         reason,
         position: subtitleReloadSeekRef.current,
       });
-      setVideoReloadNonce(value => value + 1);
+      if (isVidSrc && processedStreamUrl) {
+        setVidSrcReload({selection: selectedStream, previousUrl: processedStreamUrl});
+      } else {
+        setVideoReloadNonce(value => value + 1);
+      }
     },
-    [videoPositionRef],
+    [isVidSrc, processedStreamUrl, selectedStream, videoPositionRef],
   );
 
   const triggerSubtitleSelectionReload = useCallback(
@@ -1719,9 +1852,13 @@ const Player = ({route}: Props): React.JSX.Element => {
         reason,
         position: subtitleReloadSeekRef.current,
       });
-      setVideoReloadNonce(value => value + 1);
+      if (isVidSrc && processedStreamUrl) {
+        setVidSrcReload({selection: selectedStream, previousUrl: processedStreamUrl});
+      } else {
+        setVideoReloadNonce(value => value + 1);
+      }
     },
-    [videoPositionRef],
+    [isVidSrc, processedStreamUrl, selectedStream, videoPositionRef],
   );
 
   const getCastSubtitleTracks = useCallback(() => {
@@ -2791,6 +2928,8 @@ const Player = ({route}: Props): React.JSX.Element => {
   // Reset track selections when stream changes
   useEffect(() => {
     hasSetInitialAudioTrackRef.current = false;
+    manualAudioSelectionRef.current = false;
+    hasSelectedItalianAudioRef.current = false;
     hasSetInitialTextTrackRef.current = false;
     setSelectedAudioTrack({
       type: SelectedTrackType.INDEX,
@@ -2923,19 +3062,27 @@ const Player = ({route}: Props): React.JSX.Element => {
       }
       return;
     }
-    if (hasSetInitialAudioTrackRef.current) {
+    if (manualAudioSelectionRef.current) {
       return;
     }
-    const selection = pickInitialAudioTrack(audioTracks);
+    const italian = isVidSrc ? pickItalianAudioTrack(audioTracks) : undefined;
+    if (
+      hasSetInitialAudioTrackRef.current &&
+      (!italian || hasSelectedItalianAudioRef.current)
+    ) {
+      return;
+    }
+    const selection = italian || pickInitialAudioTrack(audioTracks);
     if (selection) {
       hasSetInitialAudioTrackRef.current = true;
+      hasSelectedItalianAudioRef.current = !!italian;
       setSelectedAudioTrack({
         type: SelectedTrackType.INDEX,
         value: selection.nativeIndex,
       });
       setSelectedAudioTrackIndex(selection.listIndex);
     }
-  }, [audioTracks, setSelectedAudioTrackIndex]);
+  }, [audioTracks, isVidSrc, setSelectedAudioTrackIndex]);
 
   useEffect(() => {
     if (textTracks.length === 0) {
@@ -2947,19 +3094,29 @@ const Player = ({route}: Props): React.JSX.Element => {
     if (hasSetInitialTextTrackRef.current) {
       return;
     }
+    const candidates = isVidSrc
+      ? mergedTextTracks.filter(
+          track =>
+            track.source === 'external' &&
+            textTracks.some(native => native.index === track.index),
+        )
+      : textTracks;
+    const selection = pickItalianForcedSubtitle(candidates);
+    if (isVidSrc && !selection) {
+      return;
+    }
     hasSetInitialTextTrackRef.current = true;
-    const selection = pickItalianForcedSubtitle(textTracks);
     if (selection) {
       setSelectedTextTrack({
         type: SelectedTrackType.INDEX,
         value: selection.nativeIndex,
       });
-      setSelectedTextTrackIndex(selection.listIndex);
+      setSelectedTextTrackIndex(selection.nativeIndex);
       return;
     }
     setSelectedTextTrack({type: SelectedTrackType.DISABLED});
     setSelectedTextTrackIndex(1000);
-  }, [textTracks, setSelectedTextTrackIndex]);
+  }, [isVidSrc, mergedTextTracks, textTracks, setSelectedTextTrackIndex]);
 
   // Cleanup timer on unmount
   useEffect(() => {
@@ -3105,7 +3262,7 @@ const Player = ({route}: Props): React.JSX.Element => {
         textTracks: externalSubs,
         uri: processedStreamUrl,
         bufferConfig: {backBufferDurationMs: 30000},
-        shouldCache: !processedDrm,
+        shouldCache: !processedDrm && !isVidSrc,
         type: playback ? getStreamVideoType(playback.stream) : undefined,
         drm: processedDrm,
         headers: playback?.stream.headers,
@@ -3241,6 +3398,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       setShowControls,
       showMediaControls,
       handleVideoError,
+      isVidSrc,
       resizeMode,
       selectedAudioTrack,
       selectedTextTrack,
@@ -3356,7 +3514,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   }
 
   // Show error state
-  if (streamError) {
+  if (streamError && !streamData.length) {
     return (
       <SafeAreaView className="bg-black flex-1 justify-center items-center">
         <StatusBar translucent={true} hidden={true} />
@@ -3365,6 +3523,17 @@ const Player = ({route}: Props): React.JSX.Element => {
           className="text-red-500 text-lg text-center mb-4">
           {t('Failed to load stream. Please try again.')}
         </Text>
+        <TouchableOpacity
+          className="px-4 py-2 mb-2"
+          onPress={() => {
+            if (!streamsFetching) {
+              refetch({cancelRefetch: false});
+            }
+          }}>
+          <Text style={{fontFamily: HOME_FONT.regular}} className="text-white">
+            {t(streamsFetching ? 'Loading available servers...' : 'Refresh servers')}
+          </Text>
+        </TouchableOpacity>
         <TouchableOpacity
           className="bg-red-600 px-4 py-2 rounded-md"
           onPress={() => navigation.goBack()}>
@@ -3402,6 +3571,23 @@ const Player = ({route}: Props): React.JSX.Element => {
       {/* Video Player */}
       <VideoPlayer key={videoReloadNonce} {...videoPlayerProps} />
 
+      {isVidSrc && !processedStreamUrl && !showSettings && (
+        <View className="absolute self-center top-1/3 items-center px-4 py-2 rounded-full bg-black/70">
+          {failedVidSrcStream === selectedStream ? (
+            <TouchableOpacity
+              onPress={() => {
+                setActiveTab('server');
+                setShowSettings(true);
+              }}>
+              <Text className="text-white text-center">
+                {t('Stream unavailable. Choose a server to continue.')}
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <Text className="text-white text-center">{t('Loading stream...')}</Text>
+          )}
+        </View>
+      )}
       {selectedStream?.type === 'torrent' &&
         torrentState &&
         torrentState !== 'seeding' &&
@@ -3754,6 +3940,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                     accentColor={primary}
                     icon="multitrack-audio"
                     onPress={() => {
+                      manualAudioSelectionRef.current = true;
                       setSelectedAudioTrack({
                         type: SelectedTrackType.LANGUAGE,
                         value: track.language,
@@ -3817,6 +4004,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                       accentColor={primary}
                       icon="subtitles-off"
                       onPress={() => {
+                        hasSetInitialTextTrackRef.current = true;
                         console.log('[subs][player] subtitle disabled');
                         setSelectedTextTrack({
                           type: SelectedTrackType.DISABLED,
@@ -3891,6 +4079,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                     accentColor={primary}
                     icon="subtitles"
                     onPress={() => {
+                      hasSetInitialTextTrackRef.current = true;
                       const selected = buildSelectedTextTrack(track);
                       console.log('[subs][player] subtitle selected', {
                         track: {
@@ -3904,7 +4093,9 @@ const Player = ({route}: Props): React.JSX.Element => {
                         selected,
                       });
                       setSelectedTextTrack(selected);
-                      triggerSubtitleSelectionReload('manual-select');
+                      if (!isVidSrc || track.source !== 'external') {
+                        triggerSubtitleSelectionReload('manual-select');
+                      }
                       setSelectedTextTrackIndex(track.index);
                       cacheStorage.setString(
                         'lastTextTrack',
@@ -3926,6 +4117,16 @@ const Player = ({route}: Props): React.JSX.Element => {
                     className="w-full text-center text-white text-lg font-extrabold">
                     {t('Server')}
                   </Text>
+                  <PlayerMenuRow
+                    title={t(streamsFetching ? 'Loading available servers...' : 'Refresh servers')}
+                    accentColor={primary}
+                    icon="refresh"
+                    onPress={() => {
+                      if (!streamsFetching) {
+                        refetch({cancelRefetch: false});
+                      }
+                    }}
+                  />
                   {streamData?.length > 0 &&
                     streamData?.map((track, i) => (
                       <PlayerMenuRow
@@ -3933,11 +4134,14 @@ const Player = ({route}: Props): React.JSX.Element => {
                         title={track.server || `${t('Server')} ${i + 1}`}
                         quality={track.quality}
                         tags={track.type ? [track.type] : undefined}
-                        selected={track.link === selectedStream.link}
+                        selected={
+                          track.link === selectedStream.link ||
+                          (isVidSrc && isVidSrcPkStream(track))
+                        }
                         accentColor={primary}
                         icon="dns"
                         onPress={() => {
-                          setSelectedStream(track);
+                          setSelectedStream(isVidSrcPkStream(track) ? {...track} : track);
                           setShowSettings(false);
                           playerRef?.current?.resume();
                         }}

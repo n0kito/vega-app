@@ -66,6 +66,7 @@ export type TextTracks = {
   language: ISO639_1;
   type: TextTrackType;
   uri: string;
+  inlineVtt?: string;
 }[];
 
 export interface SkipInterval {
@@ -97,6 +98,13 @@ export interface Stream {
   subtitles?: TextTracks;
   headers?: any;
   drm?: StreamDrm;
+  vidsrcPk?: {
+    id: string;
+    episode?: {season: number; episode: number};
+    upstream?: string;
+    italianInPlaylist: boolean;
+    standaloneSubtitleNames?: string[];
+  };
 }
 
 // getInfo

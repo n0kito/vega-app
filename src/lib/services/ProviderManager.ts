@@ -11,6 +11,7 @@ import {
   Post,
   ProviderContext,
   SettingsField,
+  Stream,
 } from '../providers/types';
 import {extensionManager} from './ExtensionManager';
 import i18n from '../../i18n';
@@ -515,6 +516,33 @@ export class ProviderManager {
         ),
       );
     }
+  };
+  refreshVidSrcPkPlayback = async ({
+    stream,
+    previousUrl,
+    signal,
+    providerValue,
+  }: {
+    stream: Stream;
+    previousUrl?: string;
+    signal: AbortSignal;
+    providerValue: string;
+  }): Promise<Stream | undefined | null> => {
+    const moduleCode =
+      extensionManager.getProviderModules(providerValue)?.modules.stream;
+    if (!stream.vidsrcPk || !moduleCode) {
+      return null;
+    }
+    const {refreshVidSrcPkPlayback} = this.executeModule(moduleCode);
+    if (typeof refreshVidSrcPkPlayback !== 'function') {
+      return null;
+    }
+    return refreshVidSrcPkPlayback({
+      stream,
+      previousUrl,
+      signal,
+      providerContext: this.getProviderContext(providerValue),
+    });
   };
   getEpisodes = async ({
     url,

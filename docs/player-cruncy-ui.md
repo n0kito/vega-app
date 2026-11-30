@@ -63,10 +63,24 @@ Intervento del 2 novembre 2026 sul branch `cruncy-ui`.
   nuovo ingresso. Con i controlli nascosti restano operativi gli swipe per
   luminosita e volume e il tap riapre i controlli.
 
+## Aggiornamento dei server e avvio di VidSrc.pk
+
+Il menu Server include **Aggiorna server**. Se VidSrc.pk manca, il menu
+ricontrolla la disponibilità anche alla sua apertura. L'aggiornamento
+mantiene la sorgente già selezionata.
+
+Se si sceglie VidSrc.pk, Vega richiede un nuovo URL HLS per il contenuto.
+Il player attende fino a 25 secondi per rilevare la riproduzione e, in caso
+di errore o timeout, riprova una volta con un nuovo URL. Se anche il nuovo
+tentativo fallisce, il menu resta accessibile. La selezione automatica può
+passare all'italiano quando la traccia viene annunciata dopo l'inglese.
+Una scelta manuale resta valida durante il tentativo corrente.
+Quando una traccia italiana di VidSrc.pk rimanda a un file WebVTT diretto,
+Vega la carica come sottotitolo esterno e la mostra una sola volta nel
+menu. I sottotitoli forzati di VidSrc.pk vengono selezionati automaticamente
+solo dopo che il player ha riconosciuto la traccia esterna.
+
 ## Limiti
 
-Motore, callback di riproduzione e preferenze non modificati. La prova locale
-dei gesti non certifica tutti i codec o i server dei
-provider. Cast, PiP, tracce remote multiple, tablet e iOS non verificati
-in questo ciclo. Non si dichiara una parita pixel per pixel con Crunchyroll
-o la risoluzione dei precedenti problemi di riproduzione dei provider.
+La prova locale dei gesti copre il video MP4 del dev client Android.
+Cast, PiP, tablet e iOS richiedono prove dedicate.

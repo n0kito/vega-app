@@ -489,6 +489,8 @@
   "Failed to load stream. Please try again.": "Failed to load stream. Please try again.",
   "No server found": "No server found",
   "Loading available servers...": "Loading available servers...",
+  "Refresh servers": "Refresh servers",
+  "Stream unavailable. Choose a server to continue.": "Stream unavailable. Choose a server to continue.",
   "Select External Player Server": "Select External Player Server",
   "{{count}} servers available": "{{count}} servers available",
   "No servers available": "No servers available",

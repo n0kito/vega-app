@@ -127,6 +127,13 @@ Esempi: `archive?order=rating`, `archive?type=tv&status=ongoing&genres=Action,Fa
 
 File: src/lib/services/ProviderManager.ts
 
+I moduli `stream` con VidSrc.pk possono esporre facoltativamente
+`refreshVidSrcPkPlayback`. Vega usa i metadati `vidsrcPk` restituiti durante
+la ricerca per richiedere un nuovo URL dello stesso contenuto e della stessa
+sorgente upstream. L'URL di riproduzione viene passato al player senza
+aprirlo in anticipo. Con i moduli precedenti Vega usa una nuova chiamata a
+`getStream` e cerca VidSrc.pk nel risultato.
+
 - Esegue i moduli in un contesto isolato (new Function).
 - Espone API per catalogo, ricerca, metadata, stream, episodi.
 - Usa providerContext con axios, cheerio, estrattori e utility.
