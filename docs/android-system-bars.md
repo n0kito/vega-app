@@ -11,3 +11,11 @@ Preferenze, sorgenti provider e azioni di Info disegnano i menu nella finestra d
 I pulsanti e le voci dei menu usano stili statici compatibili con NativeWind e un’altezza minima di 48 dp. Ogni voce è premibile per tutta la sua larghezza, con un’area separata per le eventuali azioni aggiuntive. La selezione è indicata da una spunta e da uno sfondo leggero. Le liste lunghe scorrono e portano in vista la voce selezionata quando è fuori dall’area visibile.
 
 Per il collaudo visivo conviene registrare il primo fotogramma e la chiusura dei menu con i tre pulsanti e con i gesti. Ripetere dopo uno scorrimento, vicino al fondo della schermata e con la tastiera di un modulo aperta. Per le sorgenti, provare anche la rimozione di una voce non selezionata e verificare che il pulsante di rimozione apra la conferma senza cambiare la fonte attiva.
+
+### Collaudo integrato su Android
+
+Sul dev client di `Medium_Phone_API_35`, controllare questi percorsi insieme.
+
+- In Provider, aggiungere una sorgente di prova con la tastiera aperta e passare fra due sorgenti. Il pulsante chiuso mostra il nome attivo. Le righe del menu aperto mostrano gli URL. Annullare la rimozione della sorgente inattiva, poi confermarla e verificare la sorgente rimasta attiva.
+- Con testo al 130% e navigazione a gesti, aprire Lingua e DNS in Preferenze. In Archivio, scorrere la lista degli anni, scegliere una voce dal bordo della riga e riaprire il menu. Indietro chiude il menu e lascia raggiungibile il pulsante Applica.
+- In Info, aprire le azioni e «Altri dettagli», seguire una scheda in Correlati e tornare al titolo iniziale. Aprire Download su un film con i tre pulsanti e su un episodio con i gesti. Verificare lo sfondo del pannello durante il caricamento, la posizione del contenuto sopra i controlli di sistema e il ripristino della barra alla chiusura.

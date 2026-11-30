@@ -155,6 +155,7 @@ describe('Vega menus', () => {
   it('lets system Back and a separate source removal action close the menu independently of selection', async () => {
     const onChange = jest.fn();
     const onRemove = jest.fn();
+    const sourceUrl = 'https://raw.githubusercontent.com/example/vega-providers/refs/heads/main';
     measureAnchor('Source', callback => callback(180, 200, 140, 48));
     const back = jest.spyOn(BackHandler, 'addEventListener');
     let tree!: renderer.ReactTestRenderer;
@@ -166,6 +167,11 @@ describe('Vega menus', () => {
             data={options}
             value="1"
             onChange={onChange}
+            getDetail={item =>
+              item.value === '1'
+                ? sourceUrl
+                : 'https://raw.githubusercontent.com/another/vega-providers/refs/heads/main'
+            }
             getTrailingAction={item =>
               item.value === '2'
                 ? {label: 'Remove second', onPress: onRemove}
@@ -175,13 +181,19 @@ describe('Vega menus', () => {
         </VegaMenuHost>,
       );
     });
-    await act(async () => button(tree, 'Source').props.onPress());
+    const trigger = button(tree, 'Source');
+    expect(trigger.props.accessibilityValue).toEqual({text: 'First'});
+    expect(tree.root.findAllByProps({children: sourceUrl})).toHaveLength(0);
+    await act(async () => trigger.props.onPress());
+    expect(button(tree, `First, ${sourceUrl}`).props.accessibilityState.selected).toBe(true);
+    expect(tree.root.findAllByProps({children: sourceUrl}).length).toBeGreaterThan(0);
     const handler = back.mock.calls.at(-1)?.[1];
     await act(async () => {
       expect(handler?.()).toBe(true);
     });
     expect(choices(tree)).toHaveLength(0);
     expect(handler?.()).toBe(false);
+    expect(tree.root.findAllByProps({children: sourceUrl})).toHaveLength(0);
     await act(async () => button(tree, 'Source').props.onPress());
     await act(async () => button(tree, 'Remove second').props.onPress());
     expect(onRemove).toHaveBeenCalledTimes(1);
