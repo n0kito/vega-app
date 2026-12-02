@@ -54,6 +54,7 @@ import {
 } from '../lib/storage/ManualEpisodeCompletionStorage';
 import {loadSeasonEpisodes, useEpisodes, useStreamData} from '../lib/hooks/useEpisodes';
 import {
+  createSeasonPrefetchQueue,
   getSeasonPrefetchLinks,
   getUnwatchedEpisodeInGroup,
   resolveManualSeriesResume,
@@ -773,31 +774,30 @@ const SeasonList: React.FC<SeasonListProps> = ({
     }
   }, [LinkList, activeSeason?.episodesLink, episodeList, providerValue, refreshHistory, routeParams.link]);
 
+  const [seasonPrefetchQueue] = useState(createSeasonPrefetchQueue);
   useEffect(() => {
     if (!isFocused || !isAppActive || type === 'movie' || !routeParams.link || !providerValue ||
       (shouldFetchEpisodes && (episodeLoading || episodeFetching ||
         (episodeError && !episodeList.length && !activeSeason?.directLinks?.length)))) {
       return;
     }
-    let cancelled = false;
-    const prefetch = async () => {
+    try {
       updateLocalCatalog();
       const prefetchLinks = getSeasonPrefetchLinks(
         LinkList, activeSeasonIndex, contentInfo?.seasonLoading,
       );
-      for (const episodesLink of prefetchLinks) {
-        if (cancelled) {return;}
-        try {
-          await loadSeasonEpisodes(episodesLink, providerValue, contentInfo);
-        } catch {
-          // A failed preload must still allow the season to be opened or retried.
-        }
+      if (prefetchLinks.length) {
+        seasonPrefetchQueue.replace({
+          links: prefetchLinks,
+          load: episodesLink => loadSeasonEpisodes(episodesLink, providerValue, contentInfo),
+          onComplete: updateLocalCatalog,
+        });
       }
-      if (!cancelled && prefetchLinks.length) {updateLocalCatalog();}
-    };
-    prefetch().catch(error => console.warn('Failed to update local series catalog:', error));
-    return () => {cancelled = true;};
-  }, [LinkList, activeSeason?.directLinks?.length, activeSeasonIndex, contentInfo, episodeError, episodeList.length, episodeLoading, episodeFetching, isAppActive, isFocused, providerValue, routeParams.link, shouldFetchEpisodes, type, updateLocalCatalog]);
+    } catch (error) {
+      console.warn('Failed to update local series catalog:', error);
+    }
+    return seasonPrefetchQueue.clear;
+  }, [LinkList, activeSeason?.directLinks?.length, activeSeasonIndex, contentInfo, episodeError, episodeList.length, episodeLoading, episodeFetching, isAppActive, isFocused, providerValue, routeParams.link, seasonPrefetchQueue, shouldFetchEpisodes, type, updateLocalCatalog]);
 
   useEffect(() => {
     if (!refreshVersion || !activeSeason?.episodesLink || !shouldFetchEpisodes) {

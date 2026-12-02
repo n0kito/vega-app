@@ -126,8 +126,8 @@ Esempi: `archive?order=rating`, `archive?type=tv&status=ongoing&genres=Action,Fa
 ## ProviderManager
 
 I metadati di un titolo possono includere il campo opzionale `seasonLoading`.
-Il valore `eager` precarica le altre stagioni in background dopo l'apertura
-della stagione selezionata. Il valore `lazy` limita il precaricamento alle
+Il valore `eager` precarica in background le altre stagioni, dalla piu vicina
+alla piu lontana da quella selezionata. Il valore `lazy` limita il precaricamento alle
 stagioni adiacenti. Vega usa `eager` per valori assenti o sconosciuti.
 Il provider puo impostare lo stesso valore per tutti i titoli oppure
 decidere per contenuto. `getEpisodeInventory` puo fornire una lista leggera

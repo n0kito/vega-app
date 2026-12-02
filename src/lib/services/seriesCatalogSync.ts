@@ -21,18 +21,66 @@ export const getSeasonPrefetchLinks = (
   if (activeIndex < 0 || activeIndex >= groups.length) {return [];}
   const activeLink = groups[activeIndex].episodesLink;
   const lazy = seasonLoading === 'lazy';
-  const candidates = lazy
-    ? [groups[activeIndex + 1], groups[activeIndex - 1]]
-    : groups;
   const links = new Set<string>();
-  for (const group of candidates) {
+  const add = (group: Link | undefined) => {
     if (group?.episodesLink && group.episodesLink !== activeLink &&
       group.availabilityStatus !== 'upcoming' &&
       (!lazy || !group.directLinks?.some(episode => episode.link))) {
       links.add(group.episodesLink);
     }
+  };
+  const distanceLimit = lazy ? 1 : Math.max(activeIndex, groups.length - 1 - activeIndex);
+  for (let distance = 1; distance <= distanceLimit; distance += 1) {
+    add(groups[activeIndex + distance]);
+    add(groups[activeIndex - distance]);
   }
   return [...links];
+};
+
+type SeasonPrefetchPlan = {
+  links: string[];
+  load: (link: string) => Promise<unknown>;
+  onComplete: () => void;
+};
+
+/** Replaces queued work while letting the current query finish in the shared cache. */
+export const createSeasonPrefetchQueue = () => {
+  let pending: SeasonPrefetchPlan | undefined;
+  let running = false;
+
+  const drain = async () => {
+    running = true;
+    try {
+      while (pending) {
+        const plan = pending;
+        const link = plan.links.shift();
+        if (link === undefined) {
+          pending = undefined;
+          plan.onComplete();
+          continue;
+        }
+        try {
+          await plan.load(link);
+        } catch {
+          // A failed preload must still allow the season to be opened or retried.
+        }
+      }
+    } finally {
+      running = false;
+    }
+  };
+
+  return {
+    replace(plan: SeasonPrefetchPlan) {
+      pending = {...plan, links: [...plan.links]};
+      if (!running) {
+        drain().catch(error => console.warn('Failed to update local series catalog:', error));
+      }
+    },
+    clear() {
+      pending = undefined;
+    },
+  };
 };
 
 export const getUnwatchedEpisodeInGroup = (

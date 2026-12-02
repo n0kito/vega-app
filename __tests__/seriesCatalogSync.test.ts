@@ -1,5 +1,6 @@
 import {afterEach, beforeEach, expect, it, jest} from '@jest/globals';
 import {
+  createSeasonPrefetchQueue,
   getSeasonPrefetchLinks,
   resolveManualSeriesResume,
   updateSeriesCatalogFromCache,
@@ -49,16 +50,58 @@ it('skips upcoming and direct-link neighbors without moving the window', () => {
   ], 2, 'lazy')).toEqual([]);
 });
 
-it('preloads every other available remote season by default or on eager opt-in', () => {
+it('preloads every other available remote season in order of distance in eager mode', () => {
   const mixed: Link[] = [
     groups[0], {...groups[1], availabilityStatus: 'upcoming'}, groups[2],
     {...groups[3], directLinks: [episode(4)]}, groups[4], groups[0],
     {title: 'Local season', directLinks: [episode(6)]},
   ];
-  const expected = ['season-1', 'season-4', 'season-5'];
+  const expected = ['season-4', 'season-5', 'season-1'];
   expect(getSeasonPrefetchLinks(mixed, 2)).toEqual(expected);
   expect(getSeasonPrefetchLinks(mixed, 2, 'eager')).toEqual(expected);
   expect(getSeasonPrefetchLinks(mixed, 2, 'unknown')).toEqual(expected);
+  expect(getSeasonPrefetchLinks(groups, 4)).toEqual([
+    'season-4', 'season-3', 'season-2', 'season-1',
+  ]);
+  expect(getSeasonPrefetchLinks(groups, 2)).toEqual([
+    'season-4', 'season-2', 'season-5', 'season-1',
+  ]);
+});
+
+it('runs only the latest queue after the in-flight preload, even if a later load fails', async () => {
+  const queue = createSeasonPrefetchQueue();
+  let finishFirst!: () => void;
+  const first = new Promise<void>(resolve => {finishFirst = resolve;});
+  const load = jest.fn(async (link: string) => {
+    if (link === 'season-2') {return first;}
+    if (link === 'season-4') {throw new Error('Unavailable');}
+  });
+  const oldComplete = jest.fn();
+  queue.replace({links: ['season-2', 'season-3'], load, onComplete: oldComplete});
+  queue.clear();
+  queue.replace({links: ['season-5'], load, onComplete: oldComplete});
+  const completed = new Promise<void>(onComplete => {
+    queue.replace({links: ['season-4', 'season-1'], load, onComplete});
+  });
+  expect(load.mock.calls).toEqual([['season-2']]);
+  finishFirst();
+  await completed;
+  expect(load.mock.calls).toEqual([['season-2'], ['season-4'], ['season-1']]);
+  expect(oldComplete).not.toHaveBeenCalled();
+});
+
+it('discards queued work and catalog updates when leaving Info', async () => {
+  const queue = createSeasonPrefetchQueue();
+  let finishFirst!: () => void;
+  const first = new Promise<void>(resolve => {finishFirst = resolve;});
+  const load = jest.fn(() => first);
+  const onComplete = jest.fn();
+  queue.replace({links: ['season-2', 'season-3'], load, onComplete});
+  queue.clear();
+  finishFirst();
+  await first;
+  expect(load.mock.calls).toHaveLength(1);
+  expect(onComplete).not.toHaveBeenCalled();
 });
 
 it('uses local seasons to complete the catalog without remote fetches', () => {

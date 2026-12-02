@@ -98,13 +98,16 @@ con cache calda e vuota; `am start -W` misura l'Activity Android, non la Home.
 ## Catalogo delle serie
 
 Info carica prima la stagione selezionata. Con `seasonLoading: eager` precarica
-in background le altre stagioni disponibili con un elenco episodi remoto.
+in background le altre stagioni disponibili con un elenco episodi remoto, una
+alla volta, partendo dalle piu vicine. A pari distanza parte dalla successiva.
 Questo vale anche quando il provider omette il campo o restituisce un valore
 sconosciuto. Con `seasonLoading: lazy` precarica al massimo le due stagioni
-adiacenti dando priorita alla successiva e salta quelle con link diretti. Se
-l'utente cambia stagione o lascia Info, le richieste ancora in coda vengono
-scartate. Il precaricamento e la stagione attiva condividono la chiave React
-Query, la richiesta in corso e le regole della cache degli episodi.
+adiacenti dando priorita alla successiva e salta quelle con link diretti. Quando
+l'utente cambia stagione, la selezione parte subito e la coda viene ricalcolata.
+Uscendo da Info si scartano le richieste ancora in coda. La richiesta gia avviata
+puo completare e popolare la cache. Il precaricamento e la stagione attiva
+condividono la chiave React Query, la richiesta in corso e le regole della cache
+degli episodi.
 
 Info aggiorna il catalogo completo soltanto quando puo ricostruirlo con gli
 episodi disponibili localmente. Continua a guardare verifica le serie seguite in
@@ -130,6 +133,14 @@ precaricamento ha riusato la richiesta in corso e saltato la richiesta accodata
 per Water Seven. Con cache calda, la riapertura di Info ha impiegato circa un
 secondo e non ha richiesto episodi. Segnare come visto il 337 ha proposto il 338.
 Il comando fino al 62 ha segnato gli episodi da 1 a 62, lasciando intatto il 63.
+
+Con il precaricamento `eager`, sullo stesso dev client, il salto dalla prima
+stagione di One Piece a Elbaph ha avviato Elbaph, Egghead e il Paese di Wa
+in quest'ordine. Il salto a Punk Hazard ha avviato subito quella stagione,
+seguita da Dressrosa e dall'isola degli uomini-pesce. Dopo l'uscita da Info
+la richiesta gia avviata si e conclusa e la coda si e fermata. Il comando
+«Segna come visti fino a qui» sull'episodio 1 ha proposto l'episodio 2, e lo
+stato dell'episodio 1 e stato ripristinato dal menu.
 
 Per la Home e i metadati confrontare separatamente `home.category`,
 `provider.posts`, `provider.meta` e `js_lag`, sia con cache fredda sia dopo un
