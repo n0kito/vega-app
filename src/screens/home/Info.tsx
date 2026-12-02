@@ -488,11 +488,14 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     [activeLink, relatedItems, route.params.link],
   );
   const variants = useMemo<PostVariant[]>(() => {
+    if (info?.extra?.animeunity?.unifiedEpisodes) {
+      return [];
+    }
     const fallbackVariants = (relatedVariantSource?.variants || []).filter(
       variant => !!variant?.link && !!variant?.status,
     );
     return routeVariants.length > 1 ? routeVariants : fallbackVariants;
-  }, [relatedVariantSource?.variants, routeVariants]);
+  }, [info?.extra?.animeunity?.unifiedEpisodes, relatedVariantSource?.variants, routeVariants]);
   const activeDubStatus = useMemo(() => {
     if (route.params.dubStatus) {
       return route.params.dubStatus;

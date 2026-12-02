@@ -93,6 +93,7 @@ export interface StreamDrm {
 
 export interface Stream {
   server: string;
+  audioLanguage?: string;
   link: string;
   type: string;
   quality?: '360' | '480' | '720' | '1080' | '2160';
@@ -146,6 +147,7 @@ export interface Info {
   studio?: string;
   episodesCount?: number;
   extra?: {
+    animeunity?: {unifiedEpisodes?: boolean};
     ids?: {
       malId?: number;
       anilistId?: number;
@@ -221,6 +223,7 @@ export interface Info {
 export interface EpisodeLink {
   animeunity?: {
     groupId: number;
+    unified?: boolean;
     language: string;
     languages: string[];
     filler?: boolean;
@@ -477,6 +480,7 @@ export interface ProviderKvStore {
 }
 
 export type ProviderContext = {
+  animeUnityUnifiedEpisodes?: boolean;
   axios: AxiosStatic;
   Crypto: typeof Crypto;
   getBaseUrl: (providerValue: string) => Promise<string>;

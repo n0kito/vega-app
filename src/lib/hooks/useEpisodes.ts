@@ -208,7 +208,8 @@ export const useEpisodes = (
 
           if (
             reconciliation.added.length === 0 &&
-            reconciliation.confirmedRemoved.length === 0
+            reconciliation.confirmedRemoved.length === 0 &&
+            !reconciliation.audioChanged
           ) {
             markSharedAnimeEpisodesChecked(providerValue, episodesLink, providerVersion);
             if (origin) {

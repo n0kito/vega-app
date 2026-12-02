@@ -42,6 +42,12 @@ solo le card senza un poster selezionato passino dalla coda artwork. Ripetere
 in Home e nella ricerca con cache fredda e calda e usare StreamingUnity come
 controllo.
 
+Per le opere AnimeUnity con episodi unificati, verificare che la scheda Info
+conti una volta ogni gruppo e che i badge riflettano le tracce disponibili.
+Le richieste alle pagine dei singoli video partono al momento della selezione
+dell'episodio per risolvere i server, con il codice lingua nel nome del server.
+Verificare il percorso AnimeUnity anche passando da StreamCenter.
+
 `sync_summary` aggrega ogni 5 secondi le operazioni ripetute: numero di
 chiamate, tempo totale, massimo e p95 campionato. Le fasi includono letture e
 scritture SQLite (`metadata.*`), lettura/deserializzazione dei moduli provider

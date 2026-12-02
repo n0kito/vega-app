@@ -5,6 +5,7 @@ export type EpisodeReconciliation = {
   added: string[];
   missing: string[];
   confirmedRemoved: string[];
+  audioChanged: boolean;
 };
 
 const sameIds = (left: string[], right: string[]): boolean =>
@@ -36,10 +37,17 @@ export const reconcileEpisodes = (
       ? missing
       : [];
   const removed = new Set(confirmedRemoved);
+  let audioChanged = false;
   const episodes = cached
     .filter(episode => !removed.has(identity(episode.link)))
     .map(episode => {
       const live = liveByLink.get(identity(episode.link));
+      const liveAudio = live?.animeunity;
+      const updatedAudio = liveAudio?.unified && (
+        !episode.animeunity?.unified || episode.animeunity.language !== liveAudio.language ||
+        !sameIds(episode.animeunity.languages, liveAudio.languages)
+      );
+      if (updatedAudio) {audioChanged = true;}
       return live
         ? {
             ...episode,
@@ -47,7 +55,8 @@ export const reconcileEpisodes = (
             episodeNumber: live.episodeNumber,
             sourceEpisodeNumber: live.sourceEpisodeNumber,
             sourceEpisodeEndNumber: live.sourceEpisodeEndNumber,
-            seasonNumber: live.seasonNumber,
+            seasonNumber: liveAudio?.unified ? live.seasonNumber ?? episode.seasonNumber : live.seasonNumber,
+            ...(updatedAudio ? {animeunity: liveAudio} : {}),
           }
         : episode;
     });
@@ -61,5 +70,5 @@ export const reconcileEpisodes = (
       (left, right) => left.episodeNumber! - right.episodeNumber!,
     );
   }
-  return {episodes, added, missing, confirmedRemoved};
+  return {episodes, added, missing, confirmedRemoved, audioChanged};
 };

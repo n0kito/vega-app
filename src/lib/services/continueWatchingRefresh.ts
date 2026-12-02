@@ -102,7 +102,7 @@ const fetchCatalog = async (
             }
             episodes = episodes.map(episode => byLink.get(episode.link) || episode);
           }
-          if (reconciled.added.length || reconciled.confirmedRemoved.length) {
+          if (reconciled.added.length || reconciled.confirmedRemoved.length || reconciled.audioChanged) {
             writeSharedAnimeEpisodes(providerValue, group.episodesLink, episodes, version);
             cacheWritten = true;
           } else {

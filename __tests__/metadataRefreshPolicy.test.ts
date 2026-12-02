@@ -100,4 +100,17 @@ describe('incremental metadata policy', () => {
       'New',
     ]);
   });
+
+  it('updates the audio badge of a unified episode without treating it as a new episode', () => {
+    const link = 'animeunity:episode:6467:77651:2';
+    const stored = {link, title: 'Saved title', episodeNumber: 2, seasonNumber: 1,
+      animeunity: {groupId: 77651, unified: true, languages: ['chn'], language: 'chn'}};
+    const live = {link, title: 'Episode 2', episodeNumber: 2,
+      animeunity: {...stored.animeunity, languages: ['chn', 'ita']}};
+    const result = reconcileEpisodes([stored], [live]);
+    expect(result.audioChanged).toBe(true);
+    expect(result.added).toEqual([]);
+    expect(result.episodes[0]).toMatchObject({title: 'Saved title', seasonNumber: 1,
+      animeunity: {languages: ['chn', 'ita']}});
+  });
 });

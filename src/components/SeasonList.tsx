@@ -2746,6 +2746,10 @@ const SeasonList: React.FC<SeasonListProps> = ({
         fillerEpisodeNumber != null &&
         fillerEpisodes.has(fillerEpisodeNumber);
       const metadataLabel = episodeLabel;
+      const languages = item.animeunity?.unified ? item.animeunity.languages : [];
+      const hasDub = languages.includes('ita');
+      const hasSub = languages.some(language => language !== 'ita');
+      const audioLabel = hasDub ? t(hasSub ? 'SUB/ITA' : 'ITA') : hasSub ? t('SUB') : undefined;
 
       return (
         <View
@@ -2779,6 +2783,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
               <EpisodeMetadata
                 title={episodeTitle}
                 label={metadataLabel}
+                audioLabel={audioLabel}
                 fillerLabel={isFiller ? t('Filler') : undefined}
                 synopsis={item.synopsis || (type === 'movie' ? contentInfo?.synopsis : undefined)}
                 thumbnail={item.thumbnail}

@@ -8,6 +8,7 @@ interface EpisodeMetadataProps {
   title: string;
   label?: string;
   fillerLabel?: string;
+  audioLabel?: string;
   synopsis?: string;
   thumbnail?: string;
   fallbackThumbnail?: string;
@@ -25,6 +26,7 @@ const EpisodeMetadata = ({
   title,
   label,
   fillerLabel,
+  audioLabel,
   synopsis,
   thumbnail,
   fallbackThumbnail,
@@ -88,13 +90,18 @@ const EpisodeMetadata = ({
       )}
 
       <View style={{flex: 1, minWidth: 0}}>
-        {normalizedLabel || normalizedFillerLabel ? (
+        {normalizedLabel || normalizedFillerLabel || audioLabel ? (
           <View style={{flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4}}>
             {normalizedFillerLabel ? (
               <View className="h-6 justify-center rounded-full bg-white px-2.5">
                 <Text className="text-xs font-semibold text-black">
                   {normalizedFillerLabel}
                 </Text>
+              </View>
+            ) : null}
+            {audioLabel ? (
+              <View className="h-6 justify-center rounded-full bg-white/10 px-2.5">
+                <Text className="text-xs font-semibold text-white">{audioLabel}</Text>
               </View>
             ) : null}
             {normalizedLabel ? (

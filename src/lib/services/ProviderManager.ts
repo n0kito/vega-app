@@ -51,6 +51,9 @@ export class ProviderManager {
       return cached.context;
     }
     const context = createProviderContext(providerValue, author);
+    if (providerValue === 'animeunity' || providerValue === 'streamcenter') {
+      context.animeUnityUnifiedEpisodes = true;
+    }
     this.providerContextCache.set(key, {
       version: module?.version,
       metaModule: module?.modules.meta,
