@@ -35,6 +35,13 @@ riporta un conteggio cumulativo campionato ogni 25 hit. Le coppie
 `http_start`/`http_end` hanno lo stesso `requestId` e distinguono servizio,
 tipo di percorso, stato HTTP e durata.
 
+Per AnimeUnity e per le sue card in StreamCenter, il provider puo consegnare
+direttamente il poster Unified con `posterResolved`. Controllare che la prima
+immagine della card usi quel link anche prima dell'evento di visibilita e che
+solo le card senza un poster selezionato passino dalla coda artwork. Ripetere
+in Home e nella ricerca con cache fredda e calda e usare StreamingUnity come
+controllo.
+
 `sync_summary` aggrega ogni 5 secondi le operazioni ripetute: numero di
 chiamate, tempo totale, massimo e p95 campionato. Le fasi includono letture e
 scritture SQLite (`metadata.*`), lettura/deserializzazione dei moduli provider

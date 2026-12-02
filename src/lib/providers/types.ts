@@ -16,6 +16,7 @@ export interface Post {
   title: string;
   link: string;
   image: string;
+  posterResolved?: boolean;
   provider?: string;
   day?: string;
   calendar?: {

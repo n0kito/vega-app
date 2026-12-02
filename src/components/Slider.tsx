@@ -172,6 +172,7 @@ const Slider = ({
               link={item.link}
               providerValue={item.provider || providerValue || provider?.value}
               artworkHints={item.artworkHints}
+              posterResolved={item.posterResolved}
               shouldResolveArtwork={visiblePostKeys.has(
                 getPostKey(item, index),
               )}

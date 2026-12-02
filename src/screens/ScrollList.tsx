@@ -615,6 +615,7 @@ const ScrollList = ({route}: Props): React.ReactElement => {
                             link={item.link}
                             providerValue={effectiveProviderValue}
                             artworkHints={item.artworkHints}
+                            posterResolved={item.posterResolved}
                             style={{width: gridItemWidth, height: gridItemHeight}}
                           />
                           {state === 'paused' && (
@@ -729,6 +730,7 @@ const ScrollList = ({route}: Props): React.ReactElement => {
                     link={item.link}
                     providerValue={route.params.providerValue || provider.value}
                     artworkHints={item.artworkHints}
+                    posterResolved={item.posterResolved}
                     style={
                       viewType === 1
                         ? {

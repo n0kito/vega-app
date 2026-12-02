@@ -41,6 +41,25 @@ beforeEach(() => {
   episodeThumbnailMock.mockReset().mockResolvedValue(undefined);
 });
 
+it.each(['animeunity', 'streamcenter'])('uses a selected %s poster before visibility without another lookup', async providerValue => {
+  const uri = 'https://image.tmdb.org/t/p/w300/selected.jpg';
+  let component!: renderer.ReactTestRenderer;
+  await act(async () => {
+    component = renderer.create(
+      <ProviderImage {...props} providerValue={providerValue} uri={uri} posterResolved shouldResolveArtwork={false} />,
+    );
+  });
+  expect(component.root.findByType(Image).props.source.uri).toBe(uri);
+
+  await act(async () => {
+    component.update(<ProviderImage {...props} providerValue={providerValue} uri={uri} posterResolved />);
+  });
+  expect(component.root.findByType(Image).props.source.uri).toBe(uri);
+  expect(resolvePosterMock).not.toHaveBeenCalled();
+  expect(getCachedPosterMock).not.toHaveBeenCalled();
+  await act(async () => component.unmount());
+});
+
 it('shows the cached preferred poster immediately and does not remount for the same URL', async () => {
   const preferred = 'https://image.tmdb.org/t/p/w300/poster.jpg';
   getCachedPosterMock.mockReturnValue({

@@ -28,9 +28,10 @@ const getInitialSourceUri = (
   uri?: string,
   link?: string,
   providerValue?: string,
+  posterResolved?: boolean,
 ): string => {
   const fallbackUri = uri || PLACEHOLDER_IMAGE;
-  if (!providerValue || !link || !usesAnimeUnityPoster(providerValue, link)) {
+  if (posterResolved || !providerValue || !link || !usesAnimeUnityPoster(providerValue, link)) {
     return fallbackUri;
   }
   const cached = getCachedProviderPoster(providerValue, link);
@@ -42,6 +43,7 @@ type ProviderImageProps = Omit<ImageProps, 'source'> & {
   link?: string;
   providerValue?: string;
   artworkHints?: Post['artworkHints'];
+  posterResolved?: boolean;
   shouldResolveArtwork?: boolean;
 };
 
@@ -50,6 +52,7 @@ const ProviderImage = ({
   link,
   providerValue,
   artworkHints,
+  posterResolved = false,
   shouldResolveArtwork = true,
   onError,
   onLoad,
@@ -57,15 +60,17 @@ const ProviderImage = ({
   ...rest
 }: ProviderImageProps): React.JSX.Element => {
   const providerCacheScope = getProviderCacheScope(providerValue || '');
+  const hasSelectedPoster = posterResolved && !!uri;
   const sourceIdentity = JSON.stringify([
     providerCacheScope,
     providerValue,
     link,
     uri,
+    hasSelectedPoster,
   ]);
   const initialSourceUri = useMemo(
-    () => getInitialSourceUri(uri, link, providerValue),
-    [sourceIdentity],
+    () => getInitialSourceUri(uri, link, providerValue, hasSelectedPoster),
+    [uri, link, providerValue, hasSelectedPoster, providerCacheScope],
   );
   const [source, setSource] = useState(() => ({
     identity: sourceIdentity,
@@ -107,8 +112,8 @@ const ProviderImage = ({
   useEffect(() => {
     const fallbackUri = uri || PLACEHOLDER_IMAGE;
     setHasTriedFallback(false);
-    updateSourceUri(getInitialSourceUri(uri, link, providerValue));
-    if (!providerValue || !link || !usesAnimeUnityPoster(providerValue, link)) {
+    updateSourceUri(getInitialSourceUri(uri, link, providerValue, hasSelectedPoster));
+    if (hasSelectedPoster || !providerValue || !link || !usesAnimeUnityPoster(providerValue, link)) {
       return;
     }
     let cancelled = false;
@@ -140,6 +145,7 @@ const ProviderImage = ({
     artworkHints?.anilistId,
     artworkHints?.isMovie,
     artworkHints?.malId,
+    hasSelectedPoster,
     link,
     providerCacheScope,
     providerValue,
