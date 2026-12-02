@@ -1,4 +1,5 @@
-import {useQuery} from '@tanstack/react-query';
+import {queryOptions, useQuery} from '@tanstack/react-query';
+import {queryClient} from '../client';
 import {useCallback, useSyncExternalStore} from 'react';
 import {providerManager} from '../services/ProviderManager';
 import {cacheStorage} from '../storage';
@@ -44,11 +45,26 @@ function readCatalogRevision(key?: string): string | undefined {
   return revision && /^[a-f0-9]{64}$/.test(revision) ? revision : undefined;
 }
 
-export const useEpisodes = (
+function getEpisodeCatalogKey(providerValue: string, episodesLink?: string) {
+  const origin = providerValue === 'streamcenter' && episodesLink
+    ? streamCenterEpisodesOrigin(episodesLink)
+    : undefined;
+  return episodesLink && (
+    providerValue === 'streamingunity' || origin?.source === 'streamingunity'
+  )
+    ? getProviderKvKey(providerValue, STREAMING_CATALOG_ACTIVE_KEY,
+        extensionManager.getProviderModules(providerValue)?.sourceAuthor)
+    : undefined;
+}
+
+const episodeQueryOptions = (
   episodesLink: string | undefined,
   providerValue: string,
-  enabled: boolean = true,
+  enabled: boolean,
   contentInfo?: Info,
+  catalogKey?: string,
+  catalogRevision?: string,
+  silent = false,
 ) => {
   const providerCacheScope = getProviderCacheScope(providerValue);
   const providerModule = extensionManager.getProviderModules(providerValue);
@@ -57,19 +73,8 @@ export const useEpisodes = (
     providerValue === 'streamcenter' && episodesLink
       ? streamCenterEpisodesOrigin(episodesLink)
       : undefined;
-  const catalogKey = episodesLink && (
-    providerValue === 'streamingunity' || origin?.source === 'streamingunity'
-  )
-    ? getProviderKvKey(providerValue, STREAMING_CATALOG_ACTIVE_KEY, providerModule?.sourceAuthor)
-    : undefined;
-  const subscribe = useCallback(
-    (listener: () => void) => catalogKey && enabled
-      ? subscribeProviderKvKey(catalogKey, listener)
-      : () => {},
-    [catalogKey, enabled],
-  );
-  const getRevision = useCallback(() => readCatalogRevision(catalogKey), [catalogKey]);
-  const catalogRevision = useSyncExternalStore(subscribe, getRevision);
+  const getRevision = () => readCatalogRevision(catalogKey);
+  const requestOptions = silent ? {silent: true} : {};
   const isIncrementalProvider =
     providerValue === 'animeunity' ||
     providerValue === 'streamingunity' ||
@@ -124,7 +129,7 @@ export const useEpisodes = (
   const episodesCacheKey = episodesLink
     ? buildProviderCacheKey('episodes', providerValue, episodesLink)
     : '';
-  return useQuery<EpisodeLink[], Error>({
+  return queryOptions<EpisodeLink[], Error>({
     queryKey: [
       'episodes',
       episodesLink,
@@ -152,7 +157,7 @@ export const useEpisodes = (
       const durable = readDurableEpisodes();
       const catalogUpdated = !!catalogRevision && durable?.catalogRevision !== catalogRevision;
       if (catalogUpdated && durable) {
-        const detailed = await providerManager.getEpisodes({url: episodesLink, providerValue});
+        const detailed = await providerManager.getEpisodes({url: episodesLink, providerValue, ...requestOptions});
         if (getRevision() !== catalogRevision) {
           return durable.value;
         }
@@ -242,6 +247,7 @@ export const useEpisodes = (
               url: episodesLink,
               providerValue,
               knownEpisodes: durable.value,
+              ...requestOptions,
             });
             const detailsByLink = new Map(
               detailed.map(episode => [episodeKey(episode.link), episode]),
@@ -268,6 +274,7 @@ export const useEpisodes = (
       const episodes = await providerManager.getEpisodes({
         url: episodesLink,
         providerValue: providerValue,
+        ...requestOptions,
       });
 
       // Cache successful responses
@@ -337,6 +344,34 @@ export const useEpisodes = (
     refetchOnWindowFocus: false,
     refetchOnReconnect: 'always',
   });
+};
+
+export const useEpisodes = (
+  episodesLink: string | undefined,
+  providerValue: string,
+  enabled = true,
+  contentInfo?: Info,
+) => {
+  const catalogKey = getEpisodeCatalogKey(providerValue, episodesLink);
+  const subscribe = useCallback(
+    (listener: () => void) => catalogKey && enabled
+      ? subscribeProviderKvKey(catalogKey, listener)
+      : () => {},
+    [catalogKey, enabled],
+  );
+  const getRevision = useCallback(() => readCatalogRevision(catalogKey), [catalogKey]);
+  const catalogRevision = useSyncExternalStore(subscribe, getRevision);
+  return useQuery(episodeQueryOptions(
+    episodesLink, providerValue, enabled, contentInfo, catalogKey, catalogRevision,
+  ));
+};
+
+export const loadSeasonEpisodes = (episodesLink: string, providerValue: string, contentInfo?: Info) => {
+  const catalogKey = getEpisodeCatalogKey(providerValue, episodesLink);
+  return queryClient.fetchQuery(episodeQueryOptions(
+    episodesLink, providerValue, true, contentInfo, catalogKey,
+    readCatalogRevision(catalogKey), true,
+  ));
 };
 
 // Hook for managing streams for external player

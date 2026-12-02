@@ -109,9 +109,9 @@ export const setSeriesCatalog = (
   contentLink: string,
   episodeLinks: Array<string | SeriesCatalogEpisode>,
   complete: boolean,
-): void => {
+): boolean => {
   if (!contentLink) {
-    return;
+    return false;
   }
   const seen = new Set<string>();
   const episodes = episodeLinks
@@ -139,7 +139,7 @@ export const setSeriesCatalog = (
     previous.episodeLinks.every((link, index) => link === uniqueLinks[index]) &&
     unchangedEpisodes
   ) {
-    return;
+    return false;
   }
   const previousLinks = new Set(previous?.episodeLinks || []);
   const added = previous?.complete && complete && previousLinks.size > 0
@@ -164,6 +164,7 @@ export const setSeriesCatalog = (
   } satisfies SeriesCatalog);
   trackContent(contentLink);
   recomputeSeriesCompletion(contentLink);
+  return true;
 };
 
 export const recordEpisodePlaybackProgress = (

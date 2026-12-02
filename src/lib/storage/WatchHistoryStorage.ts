@@ -38,6 +38,7 @@ export interface WatchHistoryItem {
   episodeNumber?: number;
   seasonNumber?: number;
   manualEpisodeLink?: string;
+  manualSeasonEpisodesLink?: string;
   manualMarkedAt?: number;
   cachedInfoData?: any; // Add cached info data
 }

@@ -1,19 +1,11 @@
 import type {EpisodeLink, Link} from '../providers/types';
-import {
-  readSharedAnimeEpisodes,
-  writeSharedAnimeEpisodes,
-} from './animeMetadataSharing';
-import {extensionManager} from './ExtensionManager';
-import {
-  type SeriesCatalogEpisode,
-  setSeriesCatalog,
-} from '../storage/SeriesCompletionStorage';
-import {providerManager} from './ProviderManager';
+import {readSharedAnimeEpisodes} from './animeMetadataSharing';
+import {setSeriesCatalog, type SeriesCatalogEpisode} from '../storage/SeriesCompletionStorage';
+import {getEpisodeProgressSnapshot, WATCH_COMPLETION_PERCENT} from '../storage/ManualEpisodeCompletionStorage';
+import {sameWatchEpisode} from '../storage/SharedAnimeWatchIdentity';
 import {perfTrace, startPerfSpan} from '../utils/perfTrace';
 
-const EPISODE_CACHE_FRESH_MS = 4 * 60 * 60 * 1000;
-
-type SyncOptions = {
+type CatalogOptions = {
   contentLink: string;
   providerValue: string;
   groups: Link[];
@@ -21,112 +13,86 @@ type SyncOptions = {
   activeEpisodes?: EpisodeLink[];
 };
 
-type SyncResult = {
-  complete: boolean;
-  revalidateAt: number;
+export const adjacentEpisodeLinks = (groups: Link[], activeIndex: number): string[] => {
+  if (activeIndex < 0 || activeIndex >= groups.length) {return [];}
+  const activeLink = groups[activeIndex].episodesLink;
+  const links = new Set<string>();
+  for (const neighbor of [groups[activeIndex + 1], groups[activeIndex - 1]]) {
+    if (neighbor?.episodesLink && neighbor.episodesLink !== activeLink &&
+      neighbor.availabilityStatus !== 'upcoming' && !neighbor.directLinks?.some(episode => episode.link)) {
+      links.add(neighbor.episodesLink);
+    }
+  }
+  return [...links];
 };
 
-const episodeSignature = (episode: EpisodeLink) => [
-  episode.link, episode.title, episode.episodeNumber, episode.seasonNumber,
-];
-
-/** Only fields that can change the resulting catalog belong in this key. */
-export const getSeriesCatalogSyncSignature = (
-  options: SyncOptions,
-  refreshVersion: number,
-  shouldFetchEpisodes: boolean,
-): string => JSON.stringify([
-  options.providerValue,
-  options.contentLink,
-  extensionManager.getProviderModules(options.providerValue)?.version || '',
-  options.groups.map(group => [
-    group.episodesLink,
-    group.seasonNumber,
-    group.availabilityStatus,
-    group.directLinks?.map(episodeSignature),
-  ]),
-  options.activeSeasonLink,
-  options.activeEpisodes?.map(episodeSignature),
-  refreshVersion,
-  shouldFetchEpisodes,
-]);
-
-type ActiveSync = {
-  queued?: SyncOptions;
-  promise: Promise<SyncResult>;
+export const getUnwatchedEpisodeInGroup = (
+  contentLink: string, group: Link, episodes: EpisodeLink[], after?: string,
+): SeriesCatalogEpisode | undefined => {
+  const index = after ? episodes.findIndex(episode => sameWatchEpisode(contentLink, episode.link, after)) : -1;
+  if (after && index < 0) {return;}
+  const candidates = episodes.slice(index + 1).filter(episode => !!episode.link);
+  const progress = getEpisodeProgressSnapshot(contentLink, candidates.map(episode => episode.link));
+  const next = candidates.find(episode => (progress.get(episode.link) || 0) < WATCH_COMPLETION_PERCENT);
+  if (!next) {return;}
+  return {
+    link: next.link, title: next.title, episodeNumber: next.episodeNumber,
+    seasonNumber: next.seasonNumber ?? group.seasonNumber,
+    seasonEpisodesLink: group.episodesLink,
+  };
 };
 
-// A season change can request a newer catalog while the previous scan is in
-// progress. Finish the current request, then run only the latest queued one.
-const activeSyncs = new Map<string, ActiveSync>();
+/** Resolve a manual resume on demand, in viewing order, without skipping an unknown group. */
+export const resolveManualSeriesResume = async (
+  contentLink: string, groups: Link[], start: Link, markedLink: string,
+  loadGroup: (group: Link) => Promise<EpisodeLink[]>, isActive: () => boolean,
+): Promise<{group: Link; episode: SeriesCatalogEpisode} | undefined> => {
+  const available = groups.filter(group => group.availabilityStatus !== 'upcoming');
+  const index = available.indexOf(start);
+  if (index < 0) {return;}
+  const startingEpisodes = await loadGroup(start);
+  if (!startingEpisodes.some(episode => sameWatchEpisode(contentLink, episode.link, markedLink))) {return;}
+  for (const group of [...available.slice(index), ...available.slice(0, index)]) {
+    if (!isActive()) {return;}
+    const episodes = group === start ? startingEpisodes : await loadGroup(group);
+    if (!isActive() || !episodes.some(episode => !!episode.link)) {return;}
+    const episode = getUnwatchedEpisodeInGroup(contentLink, group, episodes,
+      group === start ? markedLink : undefined);
+    if (episode) {return {group, episode};}
+  }
+  const earlier = getUnwatchedEpisodeInGroup(contentLink, start, startingEpisodes);
+  return earlier ? {group: start, episode: earlier} : undefined;
+};
 
-const syncCatalogOnce = async (
-  {contentLink, providerValue, groups, activeSeasonLink, activeEpisodes}: SyncOptions,
-  isSuperseded: () => boolean,
-): Promise<SyncResult> => {
-  const finish = startPerfSpan('series.catalog', {provider: providerValue});
-  const episodesInCatalog: SeriesCatalogEpisode[] = [];
-  const providerVersion =
-    extensionManager.getProviderModules(providerValue)?.version || '';
-  let complete = true;
+/** Info can complete a catalog from local data. Full network refreshes belong to Continue Watching. */
+export const updateSeriesCatalogFromCache = ({
+  contentLink, providerValue, groups, activeSeasonLink, activeEpisodes,
+}: CatalogOptions): boolean => {
+  const finish = startPerfSpan('series.catalog.local', {provider: providerValue});
   let cacheHits = 0;
-  let fetches = 0;
-  let revalidateAt = Infinity;
-
+  let complete = true;
+  const episodes: SeriesCatalogEpisode[] = [];
   try {
     for (const group of groups) {
-      if (isSuperseded()) {
-        return {complete: false, revalidateAt: 0};
-      }
-      if (group.availabilityStatus === 'upcoming') {
-        continue;
-      }
-      let episodes: EpisodeLink[] = [];
+      if (group.availabilityStatus === 'upcoming') {continue;}
+      let groupEpisodes: EpisodeLink[] | undefined;
       if (group.episodesLink) {
         if (group.episodesLink === activeSeasonLink && activeEpisodes?.length) {
-          episodes = activeEpisodes;
-          revalidateAt = Math.min(revalidateAt, Date.now() + EPISODE_CACHE_FRESH_MS);
+          groupEpisodes = activeEpisodes;
         } else {
-          const cached = readSharedAnimeEpisodes(providerValue, group.episodesLink);
-          if (cached && Date.now() - cached.checkedAt < EPISODE_CACHE_FRESH_MS) {
-            episodes = cached.value;
-            cacheHits += 1;
-            revalidateAt = Math.min(revalidateAt, cached.checkedAt + EPISODE_CACHE_FRESH_MS);
-          } else {
-            try {
-              fetches += 1;
-              episodes = await providerManager.getEpisodes({
-                url: group.episodesLink,
-                providerValue,
-              });
-              if (episodes.length > 0) {
-                writeSharedAnimeEpisodes(
-                  providerValue,
-                  group.episodesLink,
-                  episodes,
-                  providerVersion,
-                );
-                revalidateAt = Math.min(revalidateAt, Date.now() + EPISODE_CACHE_FRESH_MS);
-              }
-            } catch {
-              complete = false;
-              revalidateAt = 0;
-              episodes = cached?.value || [];
-            }
-          }
-        }
-        if (episodes.length === 0 && group.directLinks?.length) {
-          revalidateAt = 0;
-          episodes = group.directLinks;
+          groupEpisodes = readSharedAnimeEpisodes(providerValue, group.episodesLink)?.value;
+          if (groupEpisodes?.length) {cacheHits += 1;}
         }
       } else {
-        episodes = group.directLinks || [];
+        groupEpisodes = group.directLinks;
       }
-      const playable = episodes.filter(episode => !!episode?.link);
-      if (playable.length === 0) {
+      const playable = groupEpisodes?.filter(episode => !!episode.link);
+      if (!playable?.length) {
         complete = false;
+        // Stop at the first gap. Never displace a complete catalog with a subset.
+        return false;
       }
-      episodesInCatalog.push(...playable.map(episode => ({
+      episodes.push(...playable.map(episode => ({
         link: episode.link,
         title: episode.title,
         episodeNumber: episode.episodeNumber,
@@ -134,48 +100,10 @@ const syncCatalogOnce = async (
         seasonEpisodesLink: group.episodesLink,
       })));
     }
-
-    if (!isSuperseded()) {
-      setSeriesCatalog(contentLink, episodesInCatalog, complete);
-    }
-    return {complete: complete && !isSuperseded(), revalidateAt};
+    complete = episodes.length > 0;
+    return complete && setSeriesCatalog(contentLink, episodes, true);
   } finally {
-    perfTrace('series_catalog_summary', {
-      provider: providerValue,
-      groups: groups.length,
-      cacheHits,
-      fetches,
-      complete,
-      superseded: isSuperseded(),
-    });
+    perfTrace('series_catalog_summary', {provider: providerValue, groups: groups.length, cacheHits, fetches: 0, complete});
     finish();
   }
-};
-
-export const syncSeriesCatalog = (options: SyncOptions): Promise<SyncResult> => {
-  const key = JSON.stringify([options.providerValue, options.contentLink]);
-  const existing = activeSyncs.get(key);
-  if (existing) {
-    existing.queued = options;
-    perfTrace('series_catalog_coalesced', {provider: options.providerValue});
-    return existing.promise;
-  }
-
-  const sync: ActiveSync = {
-    queued: options,
-    promise: Promise.resolve({complete: false, revalidateAt: 0}),
-  };
-  activeSyncs.set(key, sync);
-  sync.promise = (async () => {
-    let result: SyncResult = {complete: false, revalidateAt: 0};
-    while (sync.queued) {
-      const current = sync.queued;
-      sync.queued = undefined;
-      result = await syncCatalogOnce(current, () => !!sync.queued);
-    }
-    return result;
-  })().finally(() => {
-    activeSyncs.delete(key);
-  });
-  return sync.promise;
 };

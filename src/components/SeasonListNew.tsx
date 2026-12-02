@@ -39,7 +39,7 @@ import {
   WATCH_COMPLETION_PERCENT,
 } from '../lib/storage/ManualEpisodeCompletionStorage';
 import {useEpisodes, useStreamData} from '../lib/hooks/useEpisodes';
-import {syncSeriesCatalog} from '../lib/services/seriesCatalogSync';
+import {updateSeriesCatalogFromCache} from '../lib/services/seriesCatalogSync';
 import {
   clearEpisodePlaybackProgress,
   recomputeSeriesCompletion,
@@ -342,15 +342,15 @@ const SeasonList: React.FC<SeasonListProps> = ({
       (activeSeason?.episodesLink && (episodeLoading || episodeFetching))) {
       return;
     }
-    syncSeriesCatalog({
+    if (updateSeriesCatalogFromCache({
       contentLink: routeParams.link,
       providerValue,
       groups: LinkList,
       activeSeasonLink: activeSeason?.episodesLink,
       activeEpisodes: episodeList,
-    })
-      .then(refreshHistory)
-      .catch(error => console.warn('Failed to sync series catalog:', error));
+    })) {
+      refreshHistory();
+    }
   }, [LinkList, activeSeason?.episodesLink, episodeList, episodeLoading, episodeFetching, providerValue, refreshHistory, routeParams.link, type]);
 
   // UI state

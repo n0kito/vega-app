@@ -154,3 +154,38 @@ it('publishes automatically refreshed StreamCenter anime Info to AnimeUnity', as
     ?.value.linkList[0].directLinks[1].link)
     .toContain('streamcenter:v1:stream:animeunity:');
 });
+
+it('completes followed series when the provider has no inventory, reusing fresh episodes', async () => {
+  const item = {id: 'show', link: 'show', title: 'Show', provider: 'fixture', isSeries: true};
+  jest.spyOn(providerManager, 'getContentInventory').mockResolvedValue(undefined);
+  jest.spyOn(providerManager, 'getMetaData').mockResolvedValue({
+    title: 'Show', synopsis: '', image: '', imdbId: '', type: 'series',
+    linkList: [{title: 'First', episodesLink: 's1'}, {title: 'Second', episodesLink: 's2'}],
+  });
+  metadata.writeMetadata('episodes', 'fixture', 's1', [{title: 'One', link: 'e1'}]);
+  const fetch = jest.spyOn(providerManager, 'getEpisodes').mockResolvedValue([{title: 'Two', link: 'e2'}]);
+
+  expect(await checkContinueWatchingSeries([item], [])).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith({url: 's2', providerValue: 'fixture', silent: true});
+  expect(getSeriesCatalog(item.link)).toMatchObject({episodeLinks: ['e1', 'e2'], complete: true});
+});
+
+it('stops a background catalog when Home loses focus and preserves the previous result', async () => {
+  const item = {id: 'show', link: 'show', title: 'Show', provider: 'fixture', isSeries: true};
+  setSeriesCatalog(item.link, ['old'], true);
+  jest.spyOn(providerManager, 'getContentInventory').mockResolvedValue(undefined);
+  jest.spyOn(providerManager, 'getMetaData').mockResolvedValue({
+    title: 'Show', synopsis: '', image: '', imdbId: '', type: 'series',
+    linkList: [{title: 'First', episodesLink: 's1'}, {title: 'Second', episodesLink: 's2'}],
+  });
+  let active = true;
+  const fetch = jest.spyOn(providerManager, 'getEpisodes').mockImplementation(async () => {
+    active = false;
+    return [{title: 'New', link: 'new'}];
+  });
+
+  expect(await checkContinueWatchingSeries([item], [], () => active)).toBe(false);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(getSeriesCatalog(item.link)).toMatchObject({episodeLinks: ['old'], complete: true});
+});

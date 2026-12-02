@@ -177,9 +177,9 @@ const Home = ({}: Props) => {
   const isHomeFocused = useIsFocused();
   const heroCacheTtlMs = HERO_CACHE_TTL_MS;
 
-  const checkSeries = useCallback(() => {
+  const checkSeries = useCallback((isActive: () => boolean) => {
     const state = useWatchHistoryStore.getState();
-    checkContinueWatchingSeries(state.history, state.hiddenFromContinueWatching)
+    checkContinueWatchingSeries(state.history, state.hiddenFromContinueWatching, isActive)
       .then(changed => {
         if (changed) {
           useWatchHistoryStore.getState().refreshHistory();
@@ -192,13 +192,18 @@ const Home = ({}: Props) => {
     if (!isHomeFocused || !installedProviders?.length) {
       return;
     }
-    checkSeries();
+    let active = true;
+    const isActive = () => active && AppState.currentState === 'active';
+    checkSeries(isActive);
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') {
-        checkSeries();
+        checkSeries(isActive);
       }
     });
-    return () => subscription.remove();
+    return () => {
+      active = false;
+      subscription.remove();
+    };
   }, [checkSeries, installedProviders?.length, isHomeFocused]);
 
   const resolveCatalogTitle = useCallback(

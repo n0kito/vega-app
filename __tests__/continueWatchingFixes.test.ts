@@ -24,7 +24,7 @@ import {
   recordEpisodePlaybackProgress,
   setSeriesCatalog,
 } from '../src/lib/storage/SeriesCompletionStorage';
-import {syncSeriesCatalog} from '../src/lib/services/seriesCatalogSync';
+import {updateSeriesCatalogFromCache} from '../src/lib/services/seriesCatalogSync';
 import useWatchHistoryStore from '../src/lib/zustand/watchHistrory';
 import {getEpisodesThroughTarget} from '../src/lib/utils/episodesThroughTarget';
 import {getWatchHistoryCardProgress} from '../src/lib/utils/watchHistoryCardProgress';
@@ -412,10 +412,10 @@ it('completes a whole series only when every known episode reaches 95%', () => {
   expect(selectContinueWatchingItems(storage.getWatchHistory(), 30)).toHaveLength(1);
 });
 
-it('keeps a series visible when an available season has no episode list', async () => {
+it('keeps a series visible when an available season has no episode list', () => {
   const storage = new WatchHistoryStorage();
   storage.addToWatchHistory(item('show', true));
-  await syncSeriesCatalog({
+  updateSeriesCatalogFromCache({
     contentLink: 'show',
     providerValue: 'fixture',
     groups: [

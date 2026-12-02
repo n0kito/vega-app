@@ -97,27 +97,38 @@ con cache calda e vuota; `am start -W` misura l'Activity Android, non la Home.
 
 ## Catalogo delle serie
 
-La scheda attende anche gli aggiornamenti della stagione attiva prima di avviare la
-sincronizzazione del catalogo completo. Per ogni serie e provider viene eseguita
-una scansione alla volta; se la stagione o l'elenco cambiano durante la scansione,
-si conserva solo l'ultima richiesta in coda. Le stagioni recuperate vengono
-salvate nella cache condivisa degli episodi e riutilizzate nelle aperture
-successive per quattro ore. Una stagione non disponibile mantiene il catalogo
-incompleto, quindi la serie non viene segnata come interamente vista.
+Info carica prima la stagione selezionata. Dopo il caricamento precarica al
+massimo le due stagioni adiacenti nell'ordine del selettore, dando priorita alla
+successiva. Le stagioni in arrivo e quelle con link diretti sono saltate. Se
+l'utente cambia stagione o lascia Info, le richieste ancora in coda vengono
+scartate. Il precaricamento e la stagione attiva condividono la chiave React
+Query, la richiesta in corso e le regole della cache degli episodi.
 
-Con `EXPO_PUBLIC_PERF_TRACE=1`, `series.catalog` misura la scansione e
-`series_catalog_summary` riporta numero di gruppi, cache hit, fetch, esito
-completo e sostituzione da una richiesta piu recente. `series_catalog_coalesced`
-segnala una richiesta accodata. Nessuno di questi eventi registra link, titoli
-o identificativi. Per confrontare prima e dopo, aprire una serie con molte
-stagioni, cambiare stagione mentre il catalogo carica e riaprire la stessa
-scheda. Controllare che le richieste `provider.episodes` diminuiscano dopo il
-primo caricamento e che il catalogo completo, la continuazione e le azioni
-"segna come visto" restino corretti.
+Info aggiorna il catalogo completo soltanto quando puo ricostruirlo con gli
+episodi disponibili localmente. Continua a guardare verifica le serie seguite in
+background, partendo dall'inventario del provider quando disponibile. Una
+risposta incompleta lascia in uso l'ultimo catalogo completo. Se manca ancora il
+catalogo, la ripresa dopo un episodio completato cerca il prossimo episodio
+disponibile al momento dell'azione. Il comando "segna come visti fino a qui"
+continua a caricare le stagioni necessarie per l'episodio scelto.
+
+Con `EXPO_PUBLIC_PERF_TRACE=1`, `series.catalog.local` e `series_catalog_summary`
+misurano la ricostruzione dalla cache. Per verificare il traffico, confrontare
+gli span `provider.episodes` dopo l'apertura a cache fredda, un cambio rapido
+di stagione e una riapertura a cache calda. Verificare anche la ripresa e la
+ricomparsa di una serie completata quando esce un nuovo episodio.
+
+Il 2 dicembre 2026, sul dev client Android API 35, aprire Alabasta in One Piece
+con gli episodi a cache fredda ha avviato tre richieste, nell'ordine Alabasta,
+Nebbia Arcobaleno e Isola Invernale. Selezionare Thriller Bark durante il suo
+precaricamento ha riusato la richiesta in corso e saltato la richiesta accodata
+per Water Seven. Con cache calda, la riapertura di Info ha impiegato circa un
+secondo e non ha richiesto episodi. Segnare come visto il 337 ha proposto il 338.
+Il comando fino al 62 ha segnato gli episodi da 1 a 62, lasciando intatto il 63.
 
 Per la Home e i metadati confrontare separatamente `home.category`,
 `provider.posts`, `provider.meta` e `js_lag`, sia con cache fredda sia dopo un
-riavvio. Una pausa `js_lag` che precede `series.catalog` non puo essere attribuita
+riavvio. Una pausa `js_lag` che precede il caricamento delle stagioni non puo essere attribuita
 alla sincronizzazione delle stagioni. Gli span `provider.meta` includono rete e
 codice del provider; per individuare la porzione sincrona responsabile di un
 blocco serve una traccia del thread JavaScript.

@@ -37,11 +37,12 @@ const HOUR = 60 * 60 * 1000;
 const MAX_TITLES_PER_VISIT = 12;
 const ERROR_RETRY_MS = HOUR;
 const ENDED_RECHECK_MS = 24 * HOUR;
+const EPISODE_CACHE_FRESH_MS = 4 * HOUR;
 const CHECK_KEY = 'continueWatchingProviderChecks';
 
 type CheckTimes = Record<string, number>;
 
-let inFlight: Promise<boolean> | undefined;
+let inFlight: {promise: Promise<boolean>; isActive: () => boolean} | undefined;
 
 const checkId = (item: WatchHistoryItem) => `${item.provider}:${item.link}`;
 const checkInterval = (item: WatchHistoryItem): number => {
@@ -59,10 +60,13 @@ const checkInterval = (item: WatchHistoryItem): number => {
 const fetchCatalog = async (
   info: Info,
   providerValue: string,
-): Promise<SeriesCatalogEpisode[]> => {
+  verifyExisting: boolean,
+  isActive: () => boolean,
+): Promise<SeriesCatalogEpisode[] | undefined> => {
   const result: SeriesCatalogEpisode[] = [];
   const version = extensionManager.getProviderModules(providerValue)?.version || '';
   for (const group of info.linkList || []) {
+    if (!isActive()) {return;}
     if (group.availabilityStatus === 'upcoming') {
       continue;
     }
@@ -70,11 +74,16 @@ const fetchCatalog = async (
     let cacheWritten = false;
     if (group.episodesLink) {
       const cached = readSharedAnimeEpisodes(providerValue, group.episodesLink);
-      if (cached?.value.length) {
+      if (!verifyExisting && cached?.value.length &&
+        Date.now() - cached.checkedAt < EPISODE_CACHE_FRESH_MS) {
+        episodes = cached.value;
+        cacheWritten = true;
+      } else if (cached?.value.length) {
         const inventory = await providerManager.getEpisodeInventory({
           url: group.episodesLink,
           providerValue,
         });
+        if (!isActive()) {return;}
         if (inventory?.complete) {
           const priorMissing = readMetadata<string[]>(
             'episodeMissing', providerValue, group.episodesLink,
@@ -135,10 +144,11 @@ const fetchCatalog = async (
     } else {
       episodes = (group.directLinks || []) as EpisodeLink[];
     }
-    if (episodes.length === 0) {
+    const playable = episodes.filter(episode => !!episode.link);
+    if (playable.length === 0) {
       throw new Error('Incomplete series catalog');
     }
-    result.push(...episodes.filter(episode => !!episode.link).map(episode => ({
+    result.push(...playable.map(episode => ({
       link: episode.link,
       title: episode.title,
       episodeNumber: episode.episodeNumber,
@@ -152,7 +162,7 @@ const fetchCatalog = async (
   return result;
 };
 
-const checkOne = async (item: WatchHistoryItem): Promise<boolean> => {
+const checkOne = async (item: WatchHistoryItem, isActive: () => boolean): Promise<boolean | undefined> => {
   const providerValue = item.provider || '';
   const storedInfo = readSharedAnimeInfo(providerValue, item.link);
   const previousInventory = readMetadata<ContentInventory>(
@@ -162,18 +172,19 @@ const checkOne = async (item: WatchHistoryItem): Promise<boolean> => {
     link: item.link,
     providerValue,
   });
-  if (!inventory?.complete) {
-    return false;
+  if (!isActive()) {return;}
+  if (inventory && !inventory.complete) {
+    throw new Error('Incomplete content inventory');
   }
   const currentCatalog = getSeriesCatalog(item.link);
-  const changed = !storedInfo || !currentCatalog?.complete ||
+  const changed = !inventory || !storedInfo || !currentCatalog?.complete ||
     !currentCatalog.episodes?.length ||
     hasContentInventoryChanged(
       storedInfo.value,
       inventory,
       previousInventory?.value,
     );
-  if (!changed) {
+  if (!changed && inventory) {
     writeMetadata('contentInventory', providerValue, item.link, inventory);
     const sourceLink = animeMetaSourceLink(providerValue, item.link);
     if (providerValue === 'streamcenter' && sourceLink && storedInfo &&
@@ -195,27 +206,34 @@ const checkOne = async (item: WatchHistoryItem): Promise<boolean> => {
   if (info.type !== 'series' || !info.linkList?.length) {
     return false;
   }
-  const episodes = await fetchCatalog(info, providerValue);
-  setSeriesCatalog(item.link, episodes, true);
+  const episodes = await fetchCatalog(info, providerValue, !!currentCatalog?.complete, isActive);
+  if (!episodes || !isActive()) {return;}
+  const catalogChanged = setSeriesCatalog(item.link, episodes, true);
   const version = extensionManager.getProviderModules(providerValue)?.version || '';
   writeSharedAnimeInfo(providerValue, item.link, info, version);
-  writeMetadata('contentInventory', providerValue, item.link, inventory, version);
+  if (inventory) {
+    writeMetadata('contentInventory', providerValue, item.link, inventory, version);
+  }
   queryClient.setQueryData(
     ['contentInfo', item.link, providerValue, getProviderCacheScope(providerValue)],
     info,
   );
-  return true;
+  return catalogChanged;
 };
 
 /** Checks a bounded batch while Home is active. Playback history is never reordered. */
 export const checkContinueWatchingSeries = async (
   history: WatchHistoryItem[],
   hiddenLinks: readonly string[],
+  isActive: () => boolean = () => true,
 ): Promise<boolean> => {
   if (inFlight) {
-    return inFlight;
+    const previous = inFlight;
+    if (previous.isActive()) {return previous.promise;}
+    const changed = await previous.promise;
+    return isActive() ? (await checkContinueWatchingSeries(history, hiddenLinks, isActive)) || changed : changed;
   }
-  inFlight = (async () => {
+  const promise = (async () => {
     const hidden = new Set(hiddenLinks);
     const now = Date.now();
     const checks = mainStorage.getObject<CheckTimes>(CHECK_KEY) || {};
@@ -226,23 +244,29 @@ export const checkContinueWatchingSeries = async (
         return now - (checks[checkId(item)] || 0) >= checkInterval(item);
       })
       .sort((left, right) =>
-        (checks[checkId(left)] || 0) - (checks[checkId(right)] || 0),
+        (checks[checkId(left)] || 0) - (checks[checkId(right)] || 0) ||
+        (right.timestamp ?? right.lastPlayed ?? 0) - (left.timestamp ?? left.lastPlayed ?? 0),
       )
       .slice(0, MAX_TITLES_PER_VISIT);
     let changed = false;
     for (const item of candidates) {
+      if (!isActive()) {break;}
       try {
-        changed = (await checkOne(item)) || changed;
+        const result = await checkOne(item, isActive);
+        if (result === undefined) {break;}
+        changed = result || changed;
         checks[checkId(item)] = Date.now();
       } catch {
+        if (!isActive()) {break;}
         checks[checkId(item)] = Date.now() - checkInterval(item) + ERROR_RETRY_MS;
       }
       mainStorage.setObject(CHECK_KEY, checks);
     }
     return changed;
   })();
+  inFlight = {promise, isActive};
   try {
-    return await inFlight;
+    return await promise;
   } finally {
     inFlight = undefined;
   }

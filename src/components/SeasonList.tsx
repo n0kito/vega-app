@@ -52,14 +52,18 @@ import {
   setEpisodeManuallyWatched,
   WATCH_COMPLETION_PERCENT,
 } from '../lib/storage/ManualEpisodeCompletionStorage';
-import {useEpisodes, useStreamData} from '../lib/hooks/useEpisodes';
+import {loadSeasonEpisodes, useEpisodes, useStreamData} from '../lib/hooks/useEpisodes';
 import {
-  getSeriesCatalogSyncSignature,
-  syncSeriesCatalog,
+  adjacentEpisodeLinks,
+  getUnwatchedEpisodeInGroup,
+  resolveManualSeriesResume,
+  updateSeriesCatalogFromCache,
 } from '../lib/services/seriesCatalogSync';
+import {readSharedAnimeEpisodes} from '../lib/services/animeMetadataSharing';
 import {resolveEpisodesThroughTarget} from '../lib/services/episodesThroughTarget';
 import {
   clearEpisodePlaybackProgress,
+  getSeriesCatalog,
   recomputeSeriesCompletion,
   recordEpisodePlaybackProgress,
 } from '../lib/storage/SeriesCompletionStorage';
@@ -69,8 +73,6 @@ import {
   sameWatchEpisode,
   watchProgressKey,
 } from '../lib/storage/SharedAnimeWatchIdentity';
-import {extensionManager} from '../lib/services/ExtensionManager';
-import {providerManager} from '../lib/services/ProviderManager';
 import useWatchHistoryStore from '../lib/zustand/watchHistrory';
 import useThemeStore from '../lib/zustand/themeStore';
 import SkeletonLoader from './Skeleton';
@@ -104,17 +106,12 @@ import {ALTADEFINIZIONE_PROVIDER} from '../lib/hooks/useProviderArtworkRecovery'
 import {resolveInfoPlaybackIndex} from '../lib/utils/infoPlaybackTarget';
 import {infoCtaKey} from '../lib/utils/infoCta';
 import {getFillerEpisodes} from '../lib/services/fillerDatabase';
-import {readMetadata, writeMetadata} from '../lib/storage/MetadataDatabase';
 import {needsPrePlayRefresh, resolvePrePlayEpisodes} from '../lib/utils/prePlayEpisodes';
 import {
-  readPersistedCache,
-  writePersistedCache,
-} from '../lib/utils/persistedCache';
-import {
   getInfoPlaybackSelection,
+  isLatestManualEpisodeMark,
   type ContinueWatchingTarget,
 } from '../lib/utils/continueWatching';
-import {perfTrace} from '../lib/utils/perfTrace';
 
 export interface InfoPlaybackAction {
   label: string;
@@ -678,12 +675,6 @@ const SeasonList: React.FC<SeasonListProps> = ({
     const current = activeSeasonValue || activeSeason;
     return LinkList.findIndex(item => isSameSeason(current, item));
   }, [LinkList, activeSeasonValue, activeSeason, isSameSeason]);
-  const nextSeason = useMemo(() => {
-    if (activeSeasonIndex < 0 || activeSeasonIndex >= LinkList.length - 1) {
-      return undefined;
-    }
-    return LinkList[activeSeasonIndex + 1];
-  }, [LinkList, activeSeasonIndex]);
   const activeSeasonNumber = useMemo(
     () => resolveSeasonNumber(activeSeasonValue || activeSeason),
     [activeSeasonValue, activeSeason],
@@ -770,51 +761,41 @@ const SeasonList: React.FC<SeasonListProps> = ({
     contentInfo,
   );
 
-  const lastCatalogSyncRef = useRef<{
-    signature: string;
-    pending: boolean;
-    revalidateAt: number;
-  } | undefined>(undefined);
-
-  useEffect(() => {
-    if (type === 'movie' || !routeParams.link || !providerValue ||
-      (shouldFetchEpisodes && (episodeLoading || episodeFetching))) {
-      return;
-    }
-    const options = {
+  const updateLocalCatalog = useCallback(() => {
+    if (updateSeriesCatalogFromCache({
       contentLink: routeParams.link,
       providerValue,
       groups: LinkList,
       activeSeasonLink: activeSeason?.episodesLink,
       activeEpisodes: episodeList,
-    };
-    const signature = getSeriesCatalogSyncSignature(
-      options, refreshVersion, shouldFetchEpisodes,
-    );
-    const previous = lastCatalogSyncRef.current;
-    if (previous?.signature === signature &&
-      (previous.pending || Date.now() < previous.revalidateAt)) {
-      perfTrace('series_catalog_deduped', {provider: providerValue});
+    })) {
+      refreshHistory();
+    }
+  }, [LinkList, activeSeason?.episodesLink, episodeList, providerValue, refreshHistory, routeParams.link]);
+
+  useEffect(() => {
+    if (!isFocused || !isAppActive || type === 'movie' || !routeParams.link || !providerValue ||
+      (shouldFetchEpisodes && (episodeLoading || episodeFetching ||
+        (episodeError && !episodeList.length && !activeSeason?.directLinks?.length)))) {
       return;
     }
-    lastCatalogSyncRef.current = {signature, pending: true, revalidateAt: 0};
-    syncSeriesCatalog(options)
-      .then(result => {
-        if (lastCatalogSyncRef.current?.signature !== signature) {
-          return;
+    let cancelled = false;
+    const prefetch = async () => {
+      updateLocalCatalog();
+      const neighbors = adjacentEpisodeLinks(LinkList, activeSeasonIndex);
+      for (const episodesLink of neighbors) {
+        if (cancelled) {return;}
+        try {
+          await loadSeasonEpisodes(episodesLink, providerValue, contentInfo);
+        } catch {
+          // A failed preload must still allow the season to be opened or retried.
         }
-        lastCatalogSyncRef.current = result.complete
-          ? {signature, pending: false, revalidateAt: result.revalidateAt}
-          : undefined;
-        refreshHistory();
-      })
-      .catch(error => {
-        if (lastCatalogSyncRef.current?.signature === signature) {
-          lastCatalogSyncRef.current = undefined;
-        }
-        console.warn('Failed to sync series catalog:', error);
-      });
-  }, [LinkList, activeSeason?.episodesLink, episodeList, episodeLoading, episodeFetching, providerValue, refreshHistory, refreshVersion, routeParams.link, shouldFetchEpisodes, type]);
+      }
+      if (!cancelled && neighbors.length) {updateLocalCatalog();}
+    };
+    prefetch().catch(error => console.warn('Failed to update local series catalog:', error));
+    return () => {cancelled = true;};
+  }, [LinkList, activeSeason?.directLinks?.length, activeSeasonIndex, contentInfo, episodeError, episodeList.length, episodeLoading, episodeFetching, isAppActive, isFocused, providerValue, routeParams.link, shouldFetchEpisodes, type, updateLocalCatalog]);
 
   useEffect(() => {
     if (!refreshVersion || !activeSeason?.episodesLink || !shouldFetchEpisodes) {
@@ -937,18 +918,33 @@ const SeasonList: React.FC<SeasonListProps> = ({
     },
     [history, routeParams.link],
   );
+  const manualMarkIsLatest = historyItem?.isSeries && isLatestManualEpisodeMark(historyItem);
+  const latestEpisodeLink = manualMarkIsLatest ? historyItem?.manualEpisodeLink : resumeProgress?.episodeLink;
+  const completedResumeLink = historyItem?.isSeries && latestEpisodeLink &&
+    (manualMarkIsLatest || getEpisodeProgressPercent(routeParams.link, latestEpisodeLink) >= WATCH_COMPLETION_PERCENT) &&
+    !getSeriesCatalog(routeParams.link)?.complete ? latestEpisodeLink : undefined;
   const playbackSelection = useMemo(
-    () => getInfoPlaybackSelection(
-      historyItem,
-      routeParams.continueWatchingTarget,
-      manualProgressChanged,
-    ),
+    () => {
+      if (completedResumeLink) {
+        return {
+          target: getUnwatchedEpisodeInGroup(routeParams.link, activeSeason,
+            episodeList.length ? episodeList : normalizedDirectLinks, completedResumeLink),
+          playFromBeginning: false,
+          resetPlayback: true,
+        };
+      }
+      return getInfoPlaybackSelection(historyItem, routeParams.continueWatchingTarget, manualProgressChanged);
+    },
     [
+      activeSeason,
       historyItem,
       routeParams.continueWatchingTarget,
+      routeParams.link,
+      completedResumeLink,
       manualProgressChanged,
       episodeProgressMap,
       episodeList,
+      normalizedDirectLinks,
       LinkList,
       refreshVersion,
     ],
@@ -962,7 +958,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
         WATCH_COMPLETION_PERCENT
     ));
   const resumeEpisodeLabel = useMemo(() => {
-    if (playbackSelection.playFromBeginning || playbackSelection.resetPlayback) {
+    if (playbackSelection.playFromBeginning) {
       return undefined;
     }
     const continueTarget = playbackSelection.target;
@@ -973,7 +969,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
         seasonNumber: continueTarget.seasonNumber,
       });
     }
-    if (!resumeProgress) {
+    if (playbackSelection.resetPlayback || !resumeProgress) {
       return undefined;
     }
 
@@ -2320,12 +2316,13 @@ const SeasonList: React.FC<SeasonListProps> = ({
       provider: providerValue,
       isSeries: type !== 'movie',
       manualEpisodeLink: episodeLink,
+      manualSeasonEpisodesLink: activeSeason?.episodesLink,
       episodeTitle: episode?.title,
       episodeNumber: episode?.episodeNumber,
       seasonNumber: episode?.seasonNumber ?? activeSeasonNumber,
     });
     setManualProgressChanged(true);
-  }, [activeSeason?.directLinks, activeSeasonNumber, episodeList, metaTitle, poster?.background, poster?.poster, providerValue, recordManualEpisode, routeParams.link, type]);
+  }, [activeSeason?.directLinks, activeSeason?.episodesLink, activeSeasonNumber, episodeList, metaTitle, poster?.background, poster?.poster, providerValue, recordManualEpisode, routeParams.link, type]);
 
   const markAsWatched = useCallback(() => {
     if (stickyMenu.link) {
@@ -2377,6 +2374,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
         recomputeSeriesCompletion(routeParams.link);
         refreshProgressData();
       }
+      updateLocalCatalog();
       recordManualHistory(targetLink);
     } catch {
       Alert.alert(t('Episodes unavailable'), t('Unable to load complete series episodes'));
@@ -2384,7 +2382,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
       markingThroughRef.current = false;
       setMarkingThrough(false);
     }
-  }, [LinkList, activeSeason?.episodesLink, episodeList, providerValue, recordManualHistory, refreshProgressData, routeParams.link, stickyMenu.link, t]);
+  }, [LinkList, activeSeason?.episodesLink, episodeList, providerValue, recordManualHistory, refreshProgressData, routeParams.link, stickyMenu.link, t, updateLocalCatalog]);
 
   // Memoized mark as unwatched handler
   const markAsUnwatched = useCallback(() => {
@@ -2431,98 +2429,6 @@ const SeasonList: React.FC<SeasonListProps> = ({
     (list: PlayableItem[], target: PendingPlay) => resolveInfoPlaybackIndex(list, target, type),
     [type],
   );
-
-  const prefetchEpisodesForLink = useCallback(
-    async (episodesLink?: string) => {
-      if (!episodesLink) {
-        return;
-      }
-      const cacheKey = buildProviderCacheKey(
-        'episodes',
-        providerValue,
-        episodesLink,
-      );
-      if (
-        readMetadata<EpisodeLink[]>('episodes', providerValue, episodesLink) ||
-        readPersistedCache<EpisodeLink[]>(cacheStorage, cacheKey)
-      ) {
-        return;
-      }
-
-      const hasEpisodesModule =
-        extensionManager.getProviderModules(providerValue)?.modules.episodes;
-      if (!hasEpisodesModule) {
-        return;
-      }
-
-      try {
-        const episodes = await providerManager.getEpisodes({
-          url: episodesLink,
-          providerValue,
-        });
-
-        if (episodes && episodes.length > 0) {
-          writePersistedCache(cacheStorage, cacheKey, episodes);
-          writeMetadata(
-            'episodes',
-            providerValue,
-            episodesLink,
-            episodes,
-            extensionManager.getProviderModules(providerValue)?.version || '',
-          );
-        }
-      } catch (error) {
-        console.error('Error prefetching episodes:', error);
-      }
-    },
-    [providerValue],
-  );
-
-  useEffect(() => {
-    if (!nextSeason?.episodesLink) {
-      return;
-    }
-    prefetchEpisodesForLink(nextSeason.episodesLink);
-  }, [nextSeason?.episodesLink, prefetchEpisodesForLink]);
-
-  useEffect(() => {
-    if (!resumeProgress || LinkList.length === 0) {
-      return;
-    }
-
-    if (resumeProgress.seasonEpisodesLink) {
-      if (resumeProgress.seasonEpisodesLink === activeSeason?.episodesLink) {
-        return;
-      }
-      prefetchEpisodesForLink(resumeProgress.seasonEpisodesLink);
-      return;
-    }
-
-    const targetNumber =
-      normalizeNumericValue(resumeProgress.episodeNumber) ??
-      (resumeProgress.episodeTitle
-        ? getEpisodeNumber(resumeProgress.episodeTitle)
-        : 1);
-    if (!targetNumber) {
-      return;
-    }
-
-    const targetSeason = findSeasonForEpisodeNumber(LinkList, targetNumber);
-    if (!targetSeason?.episodesLink) {
-      return;
-    }
-
-    if (targetSeason.episodesLink === activeSeason?.episodesLink) {
-      return;
-    }
-
-    prefetchEpisodesForLink(targetSeason.episodesLink);
-  }, [
-    LinkList,
-    resumeProgress,
-    activeSeason?.episodesLink,
-    prefetchEpisodesForLink,
-  ]);
 
   useEffect(() => {
     if (!pendingPlay || episodeLoading) {
@@ -2576,8 +2482,57 @@ const SeasonList: React.FC<SeasonListProps> = ({
     metaTitle,
   ]);
 
-  const handleResume = useCallback(() => {
-    const continueTarget = playbackSelection.target;
+  const manualResumeRequest = useRef<AbortController | null>(null);
+  useFocusEffect(useCallback(() => () => manualResumeRequest.current?.abort(), []));
+
+  const handleResume = useCallback(async () => {
+    let continueTarget = playbackSelection.target;
+    let targetSeason: Link | undefined;
+    if (completedResumeLink) {
+      const currentEpisodes = episodeList.length ? episodeList : normalizedDirectLinks;
+      const matchesMark = (episode: EpisodeLink) =>
+        sameWatchEpisode(routeParams.link, episode.link, completedResumeLink);
+      const currentGroup = LinkList[activeSeasonIndex];
+      targetSeason = currentEpisodes.some(matchesMark) ? currentGroup :
+        findContinueTargetSeason(LinkList, {link: completedResumeLink,
+          seasonEpisodesLink: manualMarkIsLatest ? historyItem?.manualSeasonEpisodesLink : resumeProgress?.seasonEpisodesLink,
+          seasonNumber: manualMarkIsLatest ? historyItem?.seasonNumber : resumeProgress?.seasonNumber}) ||
+        LinkList.find(group => {
+          const cached = group.episodesLink && readSharedAnimeEpisodes(providerValue, group.episodesLink);
+          return !!(cached ? cached.value : group.directLinks)?.some(matchesMark);
+        });
+      if (!continueTarget) {
+        if (manualResumeRequest.current && !manualResumeRequest.current.signal.aborted) {return;}
+        const request = new AbortController();
+        manualResumeRequest.current = request;
+        try {
+          const resolved = targetSeason && await resolveManualSeriesResume(
+            routeParams.link, LinkList, targetSeason, completedResumeLink,
+            async group => {
+              if (group === currentGroup && currentEpisodes.length) {return currentEpisodes;}
+              if (group.episodesLink) {
+                const episodes = await loadSeasonEpisodes(group.episodesLink, providerValue, contentInfo);
+                if (episodes.length) {return episodes;}
+              }
+              return group.directLinks || [];
+            },
+            () => !request.signal.aborted,
+          );
+          if (request.signal.aborted) {return;}
+          if (!resolved) {
+            ToastAndroid.show(t('Episode not available'), ToastAndroid.SHORT);
+            return;
+          }
+          continueTarget = resolved.episode;
+          targetSeason = resolved.group;
+        } catch {
+          if (!request.signal.aborted) {ToastAndroid.show(t('Episode not available'), ToastAndroid.SHORT);}
+          return;
+        } finally {
+          if (manualResumeRequest.current === request) {manualResumeRequest.current = null;}
+        }
+      }
+    }
     const isResume = canResumePlayback;
     const targetEpisodeNumber = isResume
       ? normalizeNumericValue(resumeProgress?.episodeNumber) ??
@@ -2595,10 +2550,8 @@ const SeasonList: React.FC<SeasonListProps> = ({
         (playbackSelection.resetPlayback ? undefined : resumeProgress?.seasonNumber),
     };
 
-    let targetSeason: Link | undefined;
-
     if (continueTarget) {
-      targetSeason = findContinueTargetSeason(LinkList, continueTarget);
+      targetSeason ||= findContinueTargetSeason(LinkList, continueTarget);
     } else if (isResume) {
       if (resumeProgress?.seasonEpisodesLink) {
         targetSeason = LinkList.find(
@@ -2686,12 +2639,22 @@ const SeasonList: React.FC<SeasonListProps> = ({
     activeSeasonNumber,
     handleSeasonChange,
     isSameSeason,
+    activeSeasonIndex,
+    contentInfo,
+    episodeList,
+    historyItem?.manualSeasonEpisodesLink,
+    historyItem?.seasonNumber,
+    completedResumeLink,
+    manualMarkIsLatest,
+    normalizedDirectLinks,
+    providerValue,
+    t,
   ]);
 
   // Publish presentation only; the fixed action invokes the existing playback handler.
   const actionLabel = t(infoCtaKey(contentInfo || {type}, {
     playFromBeginning: !!playbackSelection.playFromBeginning,
-    canResume: canResumePlayback,
+    canResume: canResumePlayback || (!!completedResumeLink && !playbackSelection.target),
     hasEpisodeTarget: !!playbackSelection.target && !!resumeEpisodeLabel,
   }), {episode: resumeEpisodeLabel || ''});
   const actionDetail = [resumeEpisodeLabel,

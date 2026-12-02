@@ -1,147 +1,92 @@
 import {afterEach, beforeEach, expect, it, jest} from '@jest/globals';
 import {
-  getSeriesCatalogSyncSignature,
-  syncSeriesCatalog,
+  adjacentEpisodeLinks,
+  resolveManualSeriesResume,
+  updateSeriesCatalogFromCache,
 } from '../src/lib/services/seriesCatalogSync';
 import {providerManager} from '../src/lib/services/ProviderManager';
 import * as metadata from '../src/lib/storage/MetadataDatabase';
-import {getSeriesCatalog} from '../src/lib/storage/SeriesCompletionStorage';
+import {getSeriesCatalog, setSeriesCatalog} from '../src/lib/storage/SeriesCompletionStorage';
 import {cacheStorage, mainStorage} from '../src/lib/storage/StorageService';
-import type {EpisodeLink} from '../src/lib/providers/types';
+import {setEpisodeManuallyWatched} from '../src/lib/storage/ManualEpisodeCompletionStorage';
+import type {EpisodeLink, Link} from '../src/lib/providers/types';
 
-const groups = [
-  {title: 'Season 1', seasonNumber: 1, episodesLink: 'season-1'},
-  {title: 'Season 2', seasonNumber: 2, episodesLink: 'season-2'},
-];
+const groups = Array.from({length: 5}, (_, index) => ({
+  title: `Season ${index + 1}`,
+  seasonNumber: index + 1,
+  episodesLink: `season-${index + 1}`,
+}));
+const episode = (season: number, number = 1): EpisodeLink => ({
+  title: `Episode ${number}`, episodeNumber: number, link: `s${season}e${number}`,
+});
 const records = new Map<string, metadata.MetadataRecord<EpisodeLink[]>>();
-const recordKey = (kind: string, provider: string, link: string) =>
-  `${kind}:${provider}:${link}`;
+const options = {contentLink: 'show', providerValue: 'fixture', groups};
 
 beforeEach(() => {
   mainStorage.clearAll();
   cacheStorage.clearAll();
   records.clear();
   jest.spyOn(metadata, 'readMetadata').mockImplementation((kind, provider, link) =>
-    records.get(recordKey(kind, provider, link)),
+    kind === 'episodes' && provider === 'fixture' ? records.get(link) : undefined,
   );
-  jest.spyOn(metadata, 'writeMetadata').mockImplementation((kind, provider, link, value) => {
-    records.set(recordKey(kind, provider, link), {
-      value: value as EpisodeLink[],
-      updatedAt: Date.now(),
-      checkedAt: Date.now(),
-      providerVersion: '',
-    });
-  });
 });
 
 afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it('coalesces overlapping scans and reuses fetched seasons on reopen', async () => {
-  let releaseFirst: () => void = () => {};
-  const firstRequest = new Promise<void>(resolve => {
-    releaseFirst = resolve;
-  });
-  const fetched: string[] = [];
-  const request = jest.spyOn(providerManager, 'getEpisodes')
-    .mockImplementation(async ({url}) => {
-      fetched.push(url);
-      if (url === 'season-1') {
-        await firstRequest;
-      }
-      return [{title: 'Episode 1', link: `${url}-episode`, episodeNumber: 1}];
-    });
-
-  const first = syncSeriesCatalog({
-    contentLink: 'show', providerValue: 'fixture', groups,
-  });
-  const second = syncSeriesCatalog({
-    contentLink: 'show', providerValue: 'fixture', groups,
-    activeSeasonLink: 'season-2',
-    activeEpisodes: [{title: 'Episode 1', link: 'season-2-episode', episodeNumber: 1}],
-  });
-  releaseFirst();
-  await Promise.all([first, second]);
-
-  expect(fetched).toEqual(['season-1']);
-  expect(getSeriesCatalog('show')?.episodeLinks).toEqual([
-    'season-1-episode', 'season-2-episode',
-  ]);
-  expect(getSeriesCatalog('show')?.complete).toBe(true);
-  expect(records.get(recordKey('episodes', 'fixture', 'season-1'))?.value)
-    .toHaveLength(1);
-
-  const reopened = await syncSeriesCatalog({
-    contentLink: 'show', providerValue: 'fixture', groups,
-    activeSeasonLink: 'season-2',
-    activeEpisodes: [{title: 'Episode 1', link: 'season-2-episode', episodeNumber: 1}],
-  });
-  expect(request).toHaveBeenCalledTimes(1);
-  expect(reopened.complete).toBe(true);
-  expect(reopened.revalidateAt).toBeGreaterThan(Date.now());
+it('preloads only the immediate neighbors in selector order', () => {
+  expect(adjacentEpisodeLinks(groups, 0)).toEqual(['season-2']);
+  expect(adjacentEpisodeLinks(groups, 2)).toEqual(['season-4', 'season-2']);
+  expect(adjacentEpisodeLinks(groups, 4)).toEqual(['season-4']);
+  expect(adjacentEpisodeLinks(groups, -1)).toEqual([]);
 });
 
-it('keeps an unavailable season from marking a series complete', async () => {
-  jest.spyOn(providerManager, 'getEpisodes').mockRejectedValue(new Error('offline'));
-  const result = await syncSeriesCatalog({
-    contentLink: 'show', providerValue: 'fixture', groups,
-    activeSeasonLink: 'season-1',
-    activeEpisodes: [{title: 'Episode 1', link: 'season-1-episode'}],
-  });
-  expect(getSeriesCatalog('show')?.episodeLinks).toEqual(['season-1-episode']);
-  expect(getSeriesCatalog('show')?.complete).toBe(false);
-  expect(result).toEqual({complete: false, revalidateAt: 0});
+it('skips upcoming and direct-link neighbors without moving the window', () => {
+  expect(adjacentEpisodeLinks([
+    groups[0], {...groups[1], availabilityStatus: 'upcoming'}, groups[2],
+    {...groups[3], directLinks: [episode(4)]}, groups[4],
+  ], 2)).toEqual([]);
 });
 
-it('revalidates when the oldest cached season reaches four hours', async () => {
-  const now = Date.now();
-  jest.spyOn(Date, 'now').mockReturnValue(now);
+it('uses local seasons to complete the catalog without remote fetches', () => {
+  const request = jest.spyOn(providerManager, 'getEpisodes');
   for (const [index, group] of groups.entries()) {
-    records.set(recordKey('episodes', 'fixture', group.episodesLink), {
-      value: [{title: 'Episode 1', link: `${group.episodesLink}-episode`}],
-      updatedAt: now,
-      checkedAt: index === 0 ? now - 3 * 60 * 60 * 1000 : now,
-      providerVersion: '',
+    records.set(group.episodesLink, {
+      value: [episode(index + 1)], updatedAt: 0, checkedAt: 0, providerVersion: '',
     });
   }
-  const request = jest.spyOn(providerManager, 'getEpisodes');
-  const result = await syncSeriesCatalog({
-    contentLink: 'show', providerValue: 'fixture', groups,
+  expect(updateSeriesCatalogFromCache({
+    ...options, activeSeasonLink: 'season-3', activeEpisodes: [episode(3), episode(3, 2)],
+  })).toBe(true);
+  expect(getSeriesCatalog('show')).toMatchObject({
+    episodeLinks: ['s1e1', 's2e1', 's3e1', 's3e2', 's4e1', 's5e1'], complete: true,
   });
-  expect(result).toEqual({complete: true, revalidateAt: now + 60 * 60 * 1000});
   expect(request).not.toHaveBeenCalled();
 });
 
-it('does not treat direct-link fallback after an empty fetch as fresh', async () => {
-  jest.spyOn(providerManager, 'getEpisodes').mockResolvedValue([]);
-  const result = await syncSeriesCatalog({
-    contentLink: 'show', providerValue: 'fixture',
-    groups: [{
-      title: 'Season 1', episodesLink: 'season-1',
-      directLinks: [{title: 'Episode 1', link: 'direct-episode'}],
-    }],
-  });
-  expect(getSeriesCatalog('show')?.episodeLinks).toEqual(['direct-episode']);
-  expect(result).toEqual({complete: true, revalidateAt: 0});
+it('keeps the previous complete catalog when local coverage is incomplete', () => {
+  setSeriesCatalog('show', ['old'], true);
+  expect(updateSeriesCatalogFromCache({
+    ...options, activeSeasonLink: 'season-1', activeEpisodes: [episode(1)],
+  })).toBe(false);
+  expect(getSeriesCatalog('show')).toMatchObject({episodeLinks: ['old'], complete: true});
 });
 
-it('uses catalog fields to distinguish duplicate scans from changed episodes', () => {
-  const base = {
-    contentLink: 'show', providerValue: 'fixture', groups,
-    activeSeasonLink: 'season-1',
-    activeEpisodes: [{title: 'Episode 1', link: 'episode-1', episodeNumber: 1}],
-  };
-  const signature = getSeriesCatalogSyncSignature(base, 0, true);
-  expect(getSeriesCatalogSyncSignature({
-    ...base,
-    groups: groups.map(group => ({...group, title: 'New display title'})),
-    activeEpisodes: base.activeEpisodes.map(episode => ({...episode})),
-  }, 0, true)).toBe(signature);
-  expect(getSeriesCatalogSyncSignature({
-    ...base,
-    activeEpisodes: [{...base.activeEpisodes[0], title: 'Updated episode'}],
-  }, 0, true)).not.toBe(signature);
-  expect(getSeriesCatalogSyncSignature(base, 1, true)).not.toBe(signature);
-  expect(getSeriesCatalogSyncSignature(base, 0, false)).not.toBe(signature);
+it('resumes after a manual mark without an eagerly loaded catalog', async () => {
+  setEpisodeManuallyWatched('show', 's2e1', true);
+  const load = jest.fn(async (group: Link) => [episode(group.seasonNumber ?? 1)]);
+  const result = await resolveManualSeriesResume('show', groups, groups[1], 's2e1', load,
+    () => true);
+  expect(result).toMatchObject({group: groups[2], episode: {link: 's3e1'}});
+  expect(load.mock.calls.map(([group]) => group.episodesLink)).toEqual(['season-2', 'season-3']);
+});
+
+it('does not resume from an unrelated season if an intervening group is unavailable', async () => {
+  setEpisodeManuallyWatched('show', 's2e1', true);
+  const load = jest.fn(async (group: Link) =>
+    group.seasonNumber === 3 ? [] : [episode(group.seasonNumber ?? 1)]);
+  expect(await resolveManualSeriesResume('show', groups, groups[1], 's2e1', load,
+    () => true)).toBeUndefined();
+  expect(load.mock.calls.map(([group]) => group.episodesLink)).toEqual(['season-2', 'season-3']);
 });

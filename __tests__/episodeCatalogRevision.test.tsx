@@ -2,7 +2,8 @@ import React, {act} from 'react';
 import renderer from 'react-test-renderer';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {useEpisodes} from '../src/lib/hooks/useEpisodes';
+import {loadSeasonEpisodes, useEpisodes} from '../src/lib/hooks/useEpisodes';
+import {queryClient as appQueryClient} from '../src/lib/client';
 import {createProviderKvStore} from '../src/lib/providers/providerKvStore';
 import type {EpisodeLink} from '../src/lib/providers/types';
 import {providerManager} from '../src/lib/services/ProviderManager';
@@ -86,20 +87,39 @@ describe('catalogue revision in the episode cache', () => {
   afterEach(async () => {
     await act(async () => { view?.unmount(); });
     queryClient.clear();
+    appQueryClient.clear();
     jest.restoreAllMocks();
   });
 
-  async function mount(link: string, provider: string) {
+  async function mount(link: string, provider: string, client = queryClient) {
     function Subject() {
       observed = useEpisodes(link, provider);
       return null;
     }
     await act(async () => {
       view = renderer.create(
-        <QueryClientProvider client={queryClient}><Subject /></QueryClientProvider>,
+        <QueryClientProvider client={client}><Subject /></QueryClientProvider>,
       );
     });
   }
+
+  it('joins an in-flight neighboring preload when the season becomes active', async () => {
+    const episodes = [{link: 'next-episode', title: 'The next episode'}];
+    let finish: (value: EpisodeLink[]) => void = () => {};
+    details.mockReturnValue(new Promise(resolve => {finish = resolve;}));
+    const preload = loadSeasonEpisodes(sourceSeason, 'streamingunity');
+
+    await mount(sourceSeason, 'streamingunity', appQueryClient);
+    expect(observed.isFetching).toBe(true);
+    expect(details).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finish(episodes);
+      await preload;
+    });
+    await settle(() => observed.data?.[0].link === 'next-episode');
+    expect(observed.data).toEqual(episodes);
+    expect(details).toHaveBeenCalledTimes(1);
+  });
 
   it.each(['streamingunity', 'streamcenter'])(
     'refreshes existing IDs on activation and keeps unconfirmed removals for %s',
