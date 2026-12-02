@@ -33,8 +33,9 @@ export const resolveEpisodesThroughTarget = async ({
     : available;
   const cachedCatalog = getSeriesCatalog(contentLink);
   const cachedLinks = new Set(cachedCatalog?.episodes?.map(episode => episode.link));
+  const cachedSeasons = new Set(cachedCatalog?.episodes?.map(episode => episode.seasonEpisodesLink));
   const catalogCoversRequired = required.every(group => group.episodesLink
-    ? cachedCatalog?.episodes?.some(episode => episode.seasonEpisodesLink === group.episodesLink)
+    ? cachedSeasons.has(group.episodesLink)
     : group.directLinks?.every(episode => cachedLinks.has(episode.link)));
   if (cachedCatalog?.complete && cachedLinks.has(targetLink) && catalogCoversRequired) {
     const resolved = getEpisodesThroughTarget(cachedCatalog, targetLink);
@@ -52,11 +53,18 @@ export const resolveEpisodesThroughTarget = async ({
       if (cached?.value?.length) {
         episodes = cached.value;
       } else {
-        episodes = await providerManager.getEpisodes({
-          url: group.episodesLink, providerValue, silent: true,
-        });
-        if (episodes.length) {
-          writeMetadata('episodes', providerValue, group.episodesLink, episodes);
+        const url = group.episodesLink;
+        const inventory = await providerManager.getEpisodeInventory({url, providerValue})
+          .catch(() => undefined);
+        if (inventory?.complete === true && Array.isArray(inventory.episodes) &&
+          inventory.episodes.length > 0 &&
+          inventory.episodes.every(episode => !!episode?.link)) {
+          episodes = inventory.episodes;
+        } else {
+          episodes = await providerManager.getEpisodes({url, providerValue, silent: true});
+          if (episodes.length) {
+            writeMetadata('episodes', providerValue, url, episodes);
+          }
         }
       }
     }

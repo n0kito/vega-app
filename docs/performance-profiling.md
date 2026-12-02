@@ -97,9 +97,11 @@ con cache calda e vuota; `am start -W` misura l'Activity Android, non la Home.
 
 ## Catalogo delle serie
 
-Info carica prima la stagione selezionata. Dopo il caricamento precarica al
-massimo le due stagioni adiacenti nell'ordine del selettore, dando priorita alla
-successiva. Le stagioni in arrivo e quelle con link diretti sono saltate. Se
+Info carica prima la stagione selezionata. Con `seasonLoading: eager` precarica
+in background le altre stagioni disponibili con un elenco episodi remoto.
+Questo vale anche quando il provider omette il campo o restituisce un valore
+sconosciuto. Con `seasonLoading: lazy` precarica al massimo le due stagioni
+adiacenti dando priorita alla successiva e salta quelle con link diretti. Se
 l'utente cambia stagione o lascia Info, le richieste ancora in coda vengono
 scartate. Il precaricamento e la stagione attiva condividono la chiave React
 Query, la richiesta in corso e le regole della cache degli episodi.
@@ -110,7 +112,10 @@ background, partendo dall'inventario del provider quando disponibile. Una
 risposta incompleta lascia in uso l'ultimo catalogo completo. Se manca ancora il
 catalogo, la ripresa dopo un episodio completato cerca il prossimo episodio
 disponibile al momento dell'azione. Il comando "segna come visti fino a qui"
-continua a caricare le stagioni necessarie per l'episodio scelto.
+usa gli episodi della stagione corrente e quelli gia in cache. Per le stagioni
+mancanti chiede l'inventario del provider e usa il caricamento completo se
+l'inventario non e disponibile. Gli inventari non sostituiscono i dettagli in
+cache.
 
 Con `EXPO_PUBLIC_PERF_TRACE=1`, `series.catalog.local` e `series_catalog_summary`
 misurano la ricostruzione dalla cache. Per verificare il traffico, confrontare
@@ -118,7 +123,7 @@ gli span `provider.episodes` dopo l'apertura a cache fredda, un cambio rapido
 di stagione e una riapertura a cache calda. Verificare anche la ripresa e la
 ricomparsa di una serie completata quando esce un nuovo episodio.
 
-Il 2 dicembre 2026, sul dev client Android API 35, aprire Alabasta in One Piece
+Il 2 dicembre 2026, con il comportamento ora selezionabile come `lazy`, aprire Alabasta in One Piece sul dev client Android API 35
 con gli episodi a cache fredda ha avviato tre richieste, nell'ordine Alabasta,
 Nebbia Arcobaleno e Isola Invernale. Selezionare Thriller Bark durante il suo
 precaricamento ha riusato la richiesta in corso e saltato la richiesta accodata

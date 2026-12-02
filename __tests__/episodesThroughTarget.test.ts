@@ -13,9 +13,31 @@ import {
 beforeEach(() => {
   mainStorage.clearAll();
   cacheStorage.clearAll();
+  jest.spyOn(providerManager, 'getEpisodeInventory').mockResolvedValue(undefined);
 });
 afterEach(() => {
   jest.restoreAllMocks();
+});
+
+it('uses the complete inventory for cold seasons without persisting it as episode details', async () => {
+  jest.spyOn(metadata, 'readMetadata').mockReturnValue(undefined);
+  const write = jest.spyOn(metadata, 'writeMetadata').mockImplementation(() => {});
+  const details = jest.spyOn(providerManager, 'getEpisodes');
+  jest.mocked(providerManager.getEpisodeInventory).mockImplementation(async ({url}) => ({
+    complete: true,
+    episodes: [{title: 'Episode 1', link: url === 'season-1' ? 's1e1' : 's2e1', episodeNumber: 1}],
+  }));
+  const selected = await resolveEpisodesThroughTarget({
+    contentLink: 'show', providerValue: 'fixture', groups,
+    activeSeasonLink: 'season-3',
+    activeEpisodes: [{title: 'Episode 1', link: 's3e1', episodeNumber: 1}],
+    targetLink: 's3e1',
+  });
+  expect(selected?.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1']);
+  expect(providerManager.getEpisodeInventory).toHaveBeenCalledTimes(2);
+  expect(details).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+  expect(getSeriesCatalog('show')).toBeUndefined();
 });
 
 const groups = [
@@ -44,6 +66,7 @@ it('uses the complete catalog without requesting every season again', async () =
 it('loads only preceding seasons and keeps the persisted catalog untouched', async () => {
   jest.spyOn(metadata, 'readMetadata').mockReturnValue(undefined);
   jest.spyOn(metadata, 'writeMetadata').mockImplementation(() => {});
+  jest.mocked(providerManager.getEpisodeInventory).mockRejectedValue(new Error('inventory unavailable'));
   const request = jest.spyOn(providerManager, 'getEpisodes').mockImplementation(async ({url}) => [
     {title: 'Episode 1', link: url === 'season-1' ? 's1e1' : 's3e1', episodeNumber: 1},
   ]);

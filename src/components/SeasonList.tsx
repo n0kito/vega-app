@@ -54,7 +54,7 @@ import {
 } from '../lib/storage/ManualEpisodeCompletionStorage';
 import {loadSeasonEpisodes, useEpisodes, useStreamData} from '../lib/hooks/useEpisodes';
 import {
-  adjacentEpisodeLinks,
+  getSeasonPrefetchLinks,
   getUnwatchedEpisodeInGroup,
   resolveManualSeriesResume,
   updateSeriesCatalogFromCache,
@@ -782,8 +782,10 @@ const SeasonList: React.FC<SeasonListProps> = ({
     let cancelled = false;
     const prefetch = async () => {
       updateLocalCatalog();
-      const neighbors = adjacentEpisodeLinks(LinkList, activeSeasonIndex);
-      for (const episodesLink of neighbors) {
+      const prefetchLinks = getSeasonPrefetchLinks(
+        LinkList, activeSeasonIndex, contentInfo?.seasonLoading,
+      );
+      for (const episodesLink of prefetchLinks) {
         if (cancelled) {return;}
         try {
           await loadSeasonEpisodes(episodesLink, providerValue, contentInfo);
@@ -791,7 +793,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
           // A failed preload must still allow the season to be opened or retried.
         }
       }
-      if (!cancelled && neighbors.length) {updateLocalCatalog();}
+      if (!cancelled && prefetchLinks.length) {updateLocalCatalog();}
     };
     prefetch().catch(error => console.warn('Failed to update local series catalog:', error));
     return () => {cancelled = true;};

@@ -13,14 +13,23 @@ type CatalogOptions = {
   activeEpisodes?: EpisodeLink[];
 };
 
-export const adjacentEpisodeLinks = (groups: Link[], activeIndex: number): string[] => {
+export const getSeasonPrefetchLinks = (
+  groups: Link[],
+  activeIndex: number,
+  seasonLoading?: string,
+): string[] => {
   if (activeIndex < 0 || activeIndex >= groups.length) {return [];}
   const activeLink = groups[activeIndex].episodesLink;
+  const lazy = seasonLoading === 'lazy';
+  const candidates = lazy
+    ? [groups[activeIndex + 1], groups[activeIndex - 1]]
+    : groups;
   const links = new Set<string>();
-  for (const neighbor of [groups[activeIndex + 1], groups[activeIndex - 1]]) {
-    if (neighbor?.episodesLink && neighbor.episodesLink !== activeLink &&
-      neighbor.availabilityStatus !== 'upcoming' && !neighbor.directLinks?.some(episode => episode.link)) {
-      links.add(neighbor.episodesLink);
+  for (const group of candidates) {
+    if (group?.episodesLink && group.episodesLink !== activeLink &&
+      group.availabilityStatus !== 'upcoming' &&
+      (!lazy || !group.directLinks?.some(episode => episode.link))) {
+      links.add(group.episodesLink);
     }
   }
   return [...links];

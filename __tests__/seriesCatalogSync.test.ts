@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, expect, it, jest} from '@jest/globals';
 import {
-  adjacentEpisodeLinks,
+  getSeasonPrefetchLinks,
   resolveManualSeriesResume,
   updateSeriesCatalogFromCache,
 } from '../src/lib/services/seriesCatalogSync';
@@ -36,17 +36,29 @@ afterEach(() => {
 });
 
 it('preloads only the immediate neighbors in selector order', () => {
-  expect(adjacentEpisodeLinks(groups, 0)).toEqual(['season-2']);
-  expect(adjacentEpisodeLinks(groups, 2)).toEqual(['season-4', 'season-2']);
-  expect(adjacentEpisodeLinks(groups, 4)).toEqual(['season-4']);
-  expect(adjacentEpisodeLinks(groups, -1)).toEqual([]);
+  expect(getSeasonPrefetchLinks(groups, 0, 'lazy')).toEqual(['season-2']);
+  expect(getSeasonPrefetchLinks(groups, 2, 'lazy')).toEqual(['season-4', 'season-2']);
+  expect(getSeasonPrefetchLinks(groups, 4, 'lazy')).toEqual(['season-4']);
+  expect(getSeasonPrefetchLinks(groups, -1, 'lazy')).toEqual([]);
 });
 
 it('skips upcoming and direct-link neighbors without moving the window', () => {
-  expect(adjacentEpisodeLinks([
+  expect(getSeasonPrefetchLinks([
     groups[0], {...groups[1], availabilityStatus: 'upcoming'}, groups[2],
     {...groups[3], directLinks: [episode(4)]}, groups[4],
-  ], 2)).toEqual([]);
+  ], 2, 'lazy')).toEqual([]);
+});
+
+it('preloads every other available remote season by default or on eager opt-in', () => {
+  const mixed: Link[] = [
+    groups[0], {...groups[1], availabilityStatus: 'upcoming'}, groups[2],
+    {...groups[3], directLinks: [episode(4)]}, groups[4], groups[0],
+    {title: 'Local season', directLinks: [episode(6)]},
+  ];
+  const expected = ['season-1', 'season-4', 'season-5'];
+  expect(getSeasonPrefetchLinks(mixed, 2)).toEqual(expected);
+  expect(getSeasonPrefetchLinks(mixed, 2, 'eager')).toEqual(expected);
+  expect(getSeasonPrefetchLinks(mixed, 2, 'unknown')).toEqual(expected);
 });
 
 it('uses local seasons to complete the catalog without remote fetches', () => {
