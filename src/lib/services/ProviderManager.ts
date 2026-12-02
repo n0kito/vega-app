@@ -6,6 +6,7 @@ import {
   Catalog,
   ContentInventory,
   EpisodeInventory,
+  SeriesEpisodeInventory,
   EpisodeLink,
   Info,
   Post,
@@ -617,6 +618,26 @@ export class ProviderManager {
       return undefined;
     }
     return moduleExports.getEpisodeInventory({url, providerContext});
+  };
+
+  getSeriesEpisodeInventory = async ({
+    urls,
+    providerValue,
+  }: {
+    urls: string[];
+    providerValue: string;
+  }): Promise<SeriesEpisodeInventory | undefined> => {
+    const moduleCode =
+      extensionManager.getProviderModules(providerValue)?.modules.episodes;
+    if (!moduleCode) {
+      return undefined;
+    }
+    const moduleExports = this.executeModule(moduleCode);
+    if (typeof moduleExports.getSeriesEpisodeInventory !== 'function') {
+      return undefined;
+    }
+    const providerContext = this.getProviderContext(providerValue);
+    return moduleExports.getSeriesEpisodeInventory({urls, providerContext});
   };
 
   getSettingsSchema = async ({

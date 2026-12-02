@@ -112,10 +112,10 @@ background, partendo dall'inventario del provider quando disponibile. Una
 risposta incompleta lascia in uso l'ultimo catalogo completo. Se manca ancora il
 catalogo, la ripresa dopo un episodio completato cerca il prossimo episodio
 disponibile al momento dell'azione. Il comando "segna come visti fino a qui"
-usa gli episodi della stagione corrente e quelli gia in cache. Per le stagioni
-mancanti chiede l'inventario del provider e usa il caricamento completo se
-l'inventario non e disponibile. Gli inventari non sostituiscono i dettagli in
-cache.
+usa gli episodi della stagione corrente e quelli gia in cache. Se mancano
+piu stagioni prova l'inventario aggregato e accetta solo una risposta che
+copre tutte quelle richieste. Se serve, torna a chiedere gli inventari singoli
+o carica i dettagli completi. Gli inventari non sostituiscono i dettagli in cache.
 
 Con `EXPO_PUBLIC_PERF_TRACE=1`, `series.catalog.local` e `series_catalog_summary`
 misurano la ricostruzione dalla cache. Per verificare il traffico, confrontare

@@ -13,6 +13,11 @@ type Options = {
   targetLink: string;
 };
 
+const isUsableInventory = (episodes: unknown): episodes is EpisodeLink[] =>
+  Array.isArray(episodes) &&
+  episodes.length > 0 &&
+  episodes.every(episode => typeof episode?.link === 'string' && !!episode.link.trim());
+
 /** Resolve only the seasons needed for this action; never save a partial series catalog. */
 export const resolveEpisodesThroughTarget = async ({
   contentLink, providerValue, groups, activeSeasonLink, activeEpisodes, targetLink,
@@ -44,21 +49,56 @@ export const resolveEpisodesThroughTarget = async ({
     }
   }
 
+  const localEpisodes = new Map<string, EpisodeLink[]>();
+  const missing = new Set<string>();
+  for (const {episodesLink: url} of required) {
+    if (!url || localEpisodes.has(url) || missing.has(url)) {
+      continue;
+    }
+    const cached = url === activeSeasonLink && activeEpisodes?.length
+      ? activeEpisodes
+      : readMetadata<EpisodeLink[]>('episodes', providerValue, url)?.value;
+    if (cached?.length) {
+      localEpisodes.set(url, cached);
+    } else {
+      missing.add(url);
+    }
+  }
+  if (missing.size > 1) {
+    const inventory = await providerManager.getSeriesEpisodeInventory({
+      urls: [...missing], providerValue,
+    }).catch(() => undefined);
+    if (inventory?.complete === true && Array.isArray(inventory.seasons)) {
+      const byUrl = new Map<string, EpisodeLink[]>();
+      for (const season of inventory.seasons) {
+        if (!missing.has(season?.url) || byUrl.has(season.url) ||
+            !isUsableInventory(season.episodes)) {
+          break;
+        }
+        byUrl.set(season.url, season.episodes);
+      }
+      if (inventory.seasons.length === missing.size && byUrl.size === missing.size) {
+        for (const [url, episodes] of byUrl) {
+          localEpisodes.set(url, episodes);
+        }
+      }
+    }
+  }
+
   const loadGroup = async (group: Link): Promise<SeriesCatalogEpisode[]> => {
     let episodes: EpisodeLink[] = [];
     if (group.episodesLink === activeSeasonLink && activeEpisodes?.length) {
       episodes = activeEpisodes;
     } else if (group.episodesLink) {
-      const cached = readMetadata<EpisodeLink[]>('episodes', providerValue, group.episodesLink);
-      if (cached?.value?.length) {
-        episodes = cached.value;
+      const cached = localEpisodes.get(group.episodesLink) ??
+        readMetadata<EpisodeLink[]>('episodes', providerValue, group.episodesLink)?.value;
+      if (cached?.length) {
+        episodes = cached;
       } else {
         const url = group.episodesLink;
         const inventory = await providerManager.getEpisodeInventory({url, providerValue})
           .catch(() => undefined);
-        if (inventory?.complete === true && Array.isArray(inventory.episodes) &&
-          inventory.episodes.length > 0 &&
-          inventory.episodes.every(episode => !!episode?.link)) {
+        if (inventory?.complete === true && isUsableInventory(inventory.episodes)) {
           episodes = inventory.episodes;
         } else {
           episodes = await providerManager.getEpisodes({url, providerValue, silent: true});

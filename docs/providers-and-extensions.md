@@ -133,6 +133,13 @@ Il provider puo impostare lo stesso valore per tutti i titoli oppure
 decidere per contenuto. `getEpisodeInventory` puo fornire una lista leggera
 per azioni come «Segna come visti fin qui», indipendentemente da tale scelta.
 
+Il modulo episodi puo esporre `getSeriesEpisodeInventory({urls, providerContext})`
+per risolvere insieme piu URL stagione. Una risposta completa contiene
+`complete: true` e un elemento `{url, episodes}` per ogni URL richiesto.
+Ogni elenco mantiene gli stessi identificativi e confini dell'inventario
+singolo. Se il modulo restituisce `undefined`, fallisce o consegna una risposta
+incompleta, Vega torna al percorso per stagione.
+
 File: src/lib/services/ProviderManager.ts
 
 I moduli `stream` con VidSrc.pk possono esporre facoltativamente

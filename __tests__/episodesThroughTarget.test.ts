@@ -14,6 +14,7 @@ beforeEach(() => {
   mainStorage.clearAll();
   cacheStorage.clearAll();
   jest.spyOn(providerManager, 'getEpisodeInventory').mockResolvedValue(undefined);
+  jest.spyOn(providerManager, 'getSeriesEpisodeInventory').mockResolvedValue(undefined);
 });
 afterEach(() => {
   jest.restoreAllMocks();
@@ -45,6 +46,62 @@ const groups = [
   {title: 'Season 2', seasonNumber: 2, episodesLink: 'season-2'},
   {title: 'Season 3', seasonNumber: 3, episodesLink: 'season-3'},
 ];
+
+it('aggregates only missing seasons and keeps the original cutoff and local data', async () => {
+  const listed = jest.spyOn(metadata, 'readMetadata').mockImplementation((_kind, _provider, url) =>
+    url === 'season-2' ? {
+      value: [{title: 'Cached episode', link: 's2e1', episodeNumber: 1}],
+      updatedAt: 0, checkedAt: 0, providerVersion: '',
+    } : undefined);
+  const write = jest.spyOn(metadata, 'writeMetadata');
+  const details = jest.spyOn(providerManager, 'getEpisodes');
+  const aggregate = jest.mocked(providerManager.getSeriesEpisodeInventory);
+  aggregate.mockResolvedValue({
+    complete: true,
+    seasons: [
+      {url: 'season-3', episodes: [{title: 'Episode 1', link: 's3e1', episodeNumber: 1}]},
+      {url: 'season-1', episodes: [{title: 'Episode 1', link: 's1e1', episodeNumber: 1}]},
+    ],
+  });
+  const selected = await resolveEpisodesThroughTarget({
+    contentLink: 'show', providerValue: 'fixture',
+    groups: [{title: 'Specials', seasonNumber: 0, episodesLink: 'specials'}, ...groups,
+      {title: 'Season 4', seasonNumber: 4, episodesLink: 'season-4'},
+      {title: 'Future', seasonNumber: 5, episodesLink: 'future', availabilityStatus: 'upcoming'}],
+    activeSeasonLink: 'season-4',
+    activeEpisodes: [
+      {title: 'Target', link: 's4e1', episodeNumber: 1},
+      {title: 'Later', link: 's4e2', episodeNumber: 2},
+    ],
+    targetLink: 's4e1',
+  });
+  expect(selected?.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1', 's4e1']);
+  expect(aggregate).toHaveBeenCalledWith({urls: ['season-1', 'season-3'], providerValue: 'fixture'});
+  expect(listed).not.toHaveBeenCalledWith('episodes', 'fixture', 'season-4');
+  expect(providerManager.getEpisodeInventory).not.toHaveBeenCalled();
+  expect(details).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('falls back for every requested season after receiving an incomplete aggregate', async () => {
+  jest.spyOn(metadata, 'readMetadata').mockReturnValue(undefined);
+  jest.mocked(providerManager.getSeriesEpisodeInventory).mockResolvedValue({
+    complete: true,
+    seasons: [{url: 'season-1', episodes: [{title: 'Unexpected', link: 'extra'}]}],
+  });
+  jest.mocked(providerManager.getEpisodeInventory).mockImplementation(async ({url}) => ({
+    complete: true,
+    episodes: [{title: 'Expected', link: url === 'season-1' ? 's1e1' : 's2e1'}],
+  }));
+  const selected = await resolveEpisodesThroughTarget({
+    contentLink: 'show', providerValue: 'fixture', groups,
+    activeSeasonLink: 'season-3',
+    activeEpisodes: [{title: 'Target', link: 's3e1'}],
+    targetLink: 's3e1',
+  });
+  expect(selected?.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1']);
+  expect(providerManager.getEpisodeInventory).toHaveBeenCalledTimes(2);
+});
 
 it('uses the complete catalog without requesting every season again', async () => {
   setSeriesCatalog('show', [
