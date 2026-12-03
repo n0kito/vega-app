@@ -90,14 +90,45 @@ export const getSafEntryName = (entryUri: string): string => {
   return decodedUri.slice(decodedUri.lastIndexOf('/') + 1);
 };
 
+type DownloadDirectory =
+  | {type: 'path'; files: Awaited<ReturnType<typeof RNFS.readDir>>}
+  | {type: 'saf'; files: string[]};
+
+const pendingDirectoryReads = new Map<string, Promise<DownloadDirectory | null>>();
+
+const readDownloadDirectory = (location: DownloadLocationConfig, shareRead: boolean) => {
+  const key = location.type === 'path' ? `path:${location.path}` : `saf:${location.uri}`;
+  const pending = shareRead && pendingDirectoryReads.get(key);
+  if (pending) {return pending;}
+
+  const read = async (): Promise<DownloadDirectory | null> => {
+    try {
+      return location.type === 'path'
+        ? {type: 'path', files: await RNFS.readDir(location.path)}
+        : {type: 'saf', files: await FileSystem.StorageAccessFramework.readDirectoryAsync(location.uri)};
+    } catch (error) {
+      console.log('Error reading download location:', error);
+      return null;
+    }
+  };
+  if (!shareRead) {return read();}
+
+  // Rows mounting together can share a read. Explicit file operations always read afresh.
+  const request = read().finally(() => pendingDirectoryReads.delete(key));
+  pendingDirectoryReads.set(key, request);
+  return request;
+};
+
 export const findDownloadedFileByBaseName = async (
   location: DownloadLocationConfig,
   fileName: string,
+  shareDirectoryRead = false,
 ) => {
   try {
-    if (location.type === 'path') {
-      const files = await RNFS.readDir(location.path);
-      const file = files.find(fileItem => {
+    const directory = await readDownloadDirectory(location, shareDirectoryRead);
+    if (!directory) {return false;}
+    if (directory.type === 'path') {
+      const file = directory.files.find(fileItem => {
         const nameWithoutExtension = fileItem.name
           .split('.')
           .slice(0, -1)
@@ -108,10 +139,7 @@ export const findDownloadedFileByBaseName = async (
       return file ? file.path : false;
     }
 
-    const files = await FileSystem.StorageAccessFramework.readDirectoryAsync(
-      location.uri,
-    );
-    const file = files.find(fileUri => {
+    const file = directory.files.find(fileUri => {
       const entryName = getSafEntryName(fileUri);
       const nameWithoutExtension = entryName.split('.').slice(0, -1).join('.');
       return nameWithoutExtension === fileName;

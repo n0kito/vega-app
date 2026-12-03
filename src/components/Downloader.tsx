@@ -66,7 +66,7 @@ const DownloadComponent = ({
   // check if file already exists
   useLayoutEffect(() => {
     const checkIfDownloaded = async () => {
-      const exists = await ifExists(fileName);
+      const exists = await ifExists(fileName, true);
       setAlreadyDownloaded(exists);
     };
     checkIfDownloaded();

@@ -137,6 +137,29 @@ sincrono associato alla selezione e al progresso. Correlare queste misure con
 un profilo Hermes, ripetendo prima apertura, riapertura e cambio di stagione
 su AnimeUnity e StreamingUnity.
 
+Il selettore chiude il dialogo nativo prima di applicare la scelta e mantiene
+la stessa istanza tra caricamento, errore e lista disponibile. Su Android la
+dissolvenza mantiene le aree di tocco delle opzioni ferme durante l'apertura.
+La lista monta meno celle per volta e le verifiche di download simultanee riusano la sola
+lettura della cartella in corso. I controlli che precedono riproduzione,
+scrittura o eliminazione continuano a leggere la cartella al momento.
+Il precaricamento cede tra una stagione e l'altra e resta sospeso mentre il
+selettore è aperto. La richiesta già partita può completare la cache. La
+scelta sostituisce la coda e il precaricamento riparte quando la nuova stagione
+è pronta, mantenendo ordine, modalità e dettagli previsti. Il trace
+`season_prefetch_pause_changed` delimita la sospensione.
+
+Sul dev client Android API 35 con JavaScript ottimizzato, durante la prova
+Bleach una richiesta in corso si è conclusa mentre il selettore era aperto.
+Nessun altro precaricamento è partito negli oltre nove secondi fino alla
+selezione. Il gruppo 361–366 era fuori cache, ha restituito sei episodi in
+circa 2,5 s dal tocco e il lavoro in background è ripreso dopo il commit.
+Con la dissolvenza, due sequenze di tre cambi ravvicinati su One Piece hanno
+registrato cinque selezioni. Il tocco rimanente ha preceduto l'apertura
+nativa del selettore, ancora ritardata dal lavoro JavaScript. Nel test del
+Trono di Spade i tre cambi ravvicinati hanno caricato rispettivamente 6, 10 e
+10 episodi e la marcatura fino al secondo episodio è riuscita.
+
 Su un'installazione pulita del dev client Android API 35, un cambio a una
 stagione di One Piece gia in cache ha impiegato circa 2,5 s tra la richiesta di
 chiusura del selettore e il commit degli episodi. Il profilo mostrava lavoro

@@ -1134,12 +1134,13 @@ const SeasonList: React.FC<SeasonListProps> = ({
   // Memoized season change handler
   const handleSeasonChange = useCallback(
     (item: Link) => {
+      if (!isSameSeason(activeSeason, item)) {seasonPrefetchQueue.clear();}
       setActiveSeason(item);
       measurePerfSync('season.remember_selection', {provider: providerValue}, () => {
         cacheStorage.setString(`ActiveSeason${metaTitle + providerValue}`, JSON.stringify(item));
       });
     },
-    [metaTitle, providerValue],
+    [activeSeason, isSameSeason, metaTitle, providerValue, seasonPrefetchQueue],
   );
 
   const refreshProgressData = useCallback(() => {
@@ -1210,16 +1211,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
     );
   }, [routeParams.link, episodeList, activeSeason?.directLinks, providerValue]);
 
-  useEffect(() => {
-    refreshProgressData();
-  }, [refreshProgressData]);
-
-  useFocusEffect(
-    useCallback(() => {
-      refreshProgressData();
-      return () => {};
-    }, [refreshProgressData]),
-  );
+  useFocusEffect(refreshProgressData);
 
   useFocusEffect(
     useCallback(() => {
@@ -2839,6 +2831,12 @@ const SeasonList: React.FC<SeasonListProps> = ({
     ],
   );
 
+  const renderEpisodeCell = useCallback((entry: {item: EpisodeLink; index: number}) => (
+    <View style={{flex: 1, maxWidth: tabletColumns > 1 ? '50%' : '100%'}}>
+      {renderEpisodeItem(entry)}
+    </View>
+  ), [renderEpisodeItem, tabletColumns]);
+
   // Memoized direct link render item
   const renderDirectLinkItem = useCallback(
     ({item, index}: {item: any; index: number}) => {
@@ -3046,11 +3044,17 @@ const SeasonList: React.FC<SeasonListProps> = ({
     ],
   );
 
+  const seasonPicker = (
+    <InfoSeasonPicker key="season-picker" items={linkListWithDisplayTitle}
+      selected={activeSeasonValue} onSelect={handleSeasonChange}
+      onInteractionChange={seasonPrefetchQueue.setPaused} />
+  );
+
   // Show loading skeleton while episodes are loading
   if (episodeLoading) {
     return (
       <View>
-        <InfoSeasonPicker items={linkListWithDisplayTitle} selected={activeSeasonValue} onSelect={handleSeasonChange} />
+        {seasonPicker}
 
         <View accessible accessibilityLabel={t('Loading episodes...')} accessibilityState={{busy: true}}>
           <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
@@ -3074,7 +3078,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
   if (episodeError && episodeList.length === 0) {
     return (
       <View style={{paddingVertical: 24, gap: 16}}>
-        <InfoSeasonPicker items={linkListWithDisplayTitle} selected={activeSeasonValue} onSelect={handleSeasonChange} />
+        {seasonPicker}
         <Text accessibilityLiveRegion="polite" style={{color: '#a0a0a8', fontFamily: HOME_FONT.regular, textAlign: 'center'}}>
           {t('Failed to load episodes. Please try again.')}
         </Text>
@@ -3117,7 +3121,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
       )}
       {/* Season Selector */}
       {LinkList.length > 1 ? (
-        <InfoSeasonPicker items={linkListWithDisplayTitle} selected={activeSeasonValue} onSelect={handleSeasonChange} />
+        seasonPicker
       ) : type === 'movie' ? null : (
         <Text style={{color: 'white', fontFamily: HOME_FONT.bold, fontSize: 18, paddingVertical: 16}}>
           {resolveTitle(LinkList[0]) || t('Unknown Season')}
@@ -3195,8 +3199,9 @@ const SeasonList: React.FC<SeasonListProps> = ({
             scrollEnabled={false}
             data={filteredAndSortedEpisodes}
             keyExtractor={(item, index) => `episode-${item.link}-${index}`}
-            renderItem={item => <View style={{flex: 1, maxWidth: tabletColumns > 1 ? '50%' : '100%'}}>{renderEpisodeItem(item)}</View>}
-            maxToRenderPerBatch={10}
+            renderItem={renderEpisodeCell}
+            initialNumToRender={6}
+            maxToRenderPerBatch={6}
             windowSize={10}
             removeClippedSubviews={true}
           />
@@ -3210,7 +3215,8 @@ const SeasonList: React.FC<SeasonListProps> = ({
               data={filteredAndSortedDirectLinks}
               keyExtractor={(item, index) => `direct-${item.link}-${index}`}
               renderItem={renderDirectLinkItem}
-              maxToRenderPerBatch={10}
+              initialNumToRender={6}
+              maxToRenderPerBatch={6}
               windowSize={10}
               removeClippedSubviews={true}
             />

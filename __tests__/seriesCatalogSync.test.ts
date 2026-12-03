@@ -33,7 +33,13 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.useRealTimers();
   jest.restoreAllMocks();
+});
+
+const createTestPrefetchQueue = () => createSeasonPrefetchQueue(run => {
+  const timer = setTimeout(run, 0);
+  return () => clearTimeout(timer);
 });
 
 it('preloads only the immediate neighbors in selector order', () => {
@@ -69,7 +75,8 @@ it('preloads every other available remote season in order of distance in eager m
 });
 
 it('runs only the latest queue after the in-flight preload, even if a later load fails', async () => {
-  const queue = createSeasonPrefetchQueue();
+  jest.useFakeTimers();
+  const queue = createTestPrefetchQueue();
   let finishFirst!: () => void;
   const first = new Promise<void>(resolve => {finishFirst = resolve;});
   const load = jest.fn(async (link: string) => {
@@ -78,6 +85,7 @@ it('runs only the latest queue after the in-flight preload, even if a later load
   });
   const oldComplete = jest.fn();
   queue.replace({links: ['season-2', 'season-3'], load, onComplete: oldComplete});
+  await jest.runOnlyPendingTimersAsync();
   queue.clear();
   queue.replace({links: ['season-5'], load, onComplete: oldComplete});
   const completed = new Promise<void>(onComplete => {
@@ -85,23 +93,54 @@ it('runs only the latest queue after the in-flight preload, even if a later load
   });
   expect(load.mock.calls).toEqual([['season-2']]);
   finishFirst();
+  await jest.runAllTimersAsync();
   await completed;
   expect(load.mock.calls).toEqual([['season-2'], ['season-4'], ['season-1']]);
   expect(oldComplete).not.toHaveBeenCalled();
 });
 
 it('discards queued work and catalog updates when leaving Info', async () => {
-  const queue = createSeasonPrefetchQueue();
+  jest.useFakeTimers();
+  const queue = createTestPrefetchQueue();
   let finishFirst!: () => void;
   const first = new Promise<void>(resolve => {finishFirst = resolve;});
   const load = jest.fn(() => first);
   const onComplete = jest.fn();
   queue.replace({links: ['season-2', 'season-3'], load, onComplete});
+  await jest.runOnlyPendingTimersAsync();
   queue.clear();
   finishFirst();
   await first;
   expect(load.mock.calls).toHaveLength(1);
   expect(onComplete).not.toHaveBeenCalled();
+});
+
+it('pauses between seasons while the picker is in use, then resumes the same plan', async () => {
+  jest.useFakeTimers();
+  const queue = createTestPrefetchQueue();
+  let finishFirst!: () => void;
+  const first = new Promise<void>(resolve => {finishFirst = resolve;});
+  const load = jest.fn(async (link: string) => {
+    if (link === 'season-2') {await first;}
+  });
+  const onComplete = jest.fn();
+  queue.replace({links: ['season-2', 'season-3'], load, onComplete});
+  queue.setPaused(true);
+  await jest.runAllTimersAsync();
+  expect(load).not.toHaveBeenCalled();
+
+  queue.setPaused(false);
+  await jest.runOnlyPendingTimersAsync();
+  queue.setPaused(true);
+  finishFirst();
+  await jest.runAllTimersAsync();
+  expect(load.mock.calls).toEqual([['season-2']]);
+  expect(onComplete).not.toHaveBeenCalled();
+
+  queue.setPaused(false);
+  await jest.runAllTimersAsync();
+  expect(load.mock.calls).toEqual([['season-2'], ['season-3']]);
+  expect(onComplete).toHaveBeenCalledTimes(1);
 });
 
 it('uses local seasons to complete the catalog without remote fetches', () => {

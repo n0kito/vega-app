@@ -43,42 +43,75 @@ type SeasonPrefetchPlan = {
   onComplete: () => void;
 };
 
-/** Replaces queued work while letting the current query finish in the shared cache. */
-export const createSeasonPrefetchQueue = () => {
-  let pending: SeasonPrefetchPlan | undefined;
-  let running = false;
+const scheduleSeasonPrefetch = (run: () => void) => {
+  const timers = globalThis as typeof globalThis & {
+    requestIdleCallback?: (callback: () => void, options: {timeout: number}) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  if (timers.requestIdleCallback && timers.cancelIdleCallback) {
+    const id = timers.requestIdleCallback(run, {timeout: 500});
+    const cancel = timers.cancelIdleCallback;
+    return () => cancel(id);
+  }
+  const timer = setTimeout(run, 0);
+  return () => clearTimeout(timer);
+};
 
-  const drain = async () => {
+/** Yields between seasons while letting the current query finish in the shared cache. */
+export const createSeasonPrefetchQueue = (scheduleWork = scheduleSeasonPrefetch) => {
+  let pending: SeasonPrefetchPlan | undefined;
+  let cancelScheduled: (() => void) | undefined;
+  let running = false;
+  let paused = false;
+
+  const runNext = async () => {
+    const plan = pending;
+    if (!plan || paused) {return;}
+    const link = plan.links.shift();
+    if (link === undefined) {
+      pending = undefined;
+      plan.onComplete();
+      return;
+    }
     running = true;
     try {
-      while (pending) {
-        const plan = pending;
-        const link = plan.links.shift();
-        if (link === undefined) {
-          pending = undefined;
-          plan.onComplete();
-          continue;
-        }
-        try {
-          await plan.load(link);
-        } catch {
-          // A failed preload must still allow the season to be opened or retried.
-        }
-      }
+      await plan.load(link);
+    } catch {
+      // A failed preload must still allow the season to be opened or retried.
     } finally {
       running = false;
+      scheduleNext();
     }
+  };
+
+  const scheduleNext = () => {
+    if (!pending || paused || running || cancelScheduled) {return;}
+    cancelScheduled = scheduleWork(() => {
+      cancelScheduled = undefined;
+      runNext().catch(error => console.warn('Failed to update local series catalog:', error));
+    });
+  };
+
+  const cancelNext = () => {
+    cancelScheduled?.();
+    cancelScheduled = undefined;
   };
 
   return {
     replace(plan: SeasonPrefetchPlan) {
       pending = {...plan, links: [...plan.links]};
-      if (!running) {
-        drain().catch(error => console.warn('Failed to update local series catalog:', error));
-      }
+      scheduleNext();
+    },
+    setPaused(value: boolean) {
+      if (paused === value) {return;}
+      paused = value;
+      perfTrace('season_prefetch_pause_changed', {paused});
+      if (paused) {cancelNext();}
+      else {scheduleNext();}
     },
     clear() {
       pending = undefined;
+      cancelNext();
     },
   };
 };
