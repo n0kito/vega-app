@@ -6,6 +6,7 @@ import useAdaptiveNavigation from '../lib/hooks/useAdaptiveNavigation';
 import {useTranslation} from 'react-i18next';
 import useThemeStore from '../lib/zustand/themeStore';
 import {HOME_FONT} from './homePresentation';
+import {isPerfTraceEnabled, perfTrace} from '../lib/utils/perfTrace';
 
 type SeasonOption = {seasonValue: string; displayTitle: string};
 export default function InfoSeasonPicker<T extends SeasonOption>({items, selected, onSelect}: {
@@ -21,14 +22,20 @@ export default function InfoSeasonPicker<T extends SeasonOption>({items, selecte
   return (
     <>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Select season')}
-        accessibilityState={{expanded: open}} onPress={() => setOpen(true)}
+        accessibilityState={{expanded: open}}
+        onPressIn={isPerfTraceEnabled ? () => perfTrace('season_picker_touch') : undefined}
+        onPress={() => {
+          perfTrace('season_picker_open_requested');
+          setOpen(true);
+        }}
         style={{minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12}}>
         <Text style={{flex: 1, color: 'white', fontFamily: HOME_FONT.bold, fontSize: 18}}>
           {selected?.displayTitle || items[0].displayTitle}
         </Text>
         <Ionicons name="chevron-down" color="white" size={24} />
       </TouchableOpacity>
-      <InfoDialog width={420} visible={open} onClose={() => setOpen(false)}>
+      <InfoDialog width={420} visible={open} onClose={() => setOpen(false)}
+        onShow={isPerfTraceEnabled ? () => perfTrace('season_picker_native_show') : undefined}>
         <View style={{flex: 1}}>
           <View style={{paddingHorizontal: 24, flexDirection: isTabletDevice ? 'row-reverse' : 'row', alignItems: 'center', gap: 12}}>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('Close')}
@@ -42,7 +49,13 @@ export default function InfoSeasonPicker<T extends SeasonOption>({items, selecte
             renderItem={({item}) => {
               const active = item.seasonValue === selected?.seasonValue;
               return <TouchableOpacity accessibilityRole="radio" accessibilityState={{selected: active}}
-                onPress={() => {onSelect(item); setOpen(false);}}
+                onPressIn={isPerfTraceEnabled ? () => perfTrace('season_option_touch') : undefined}
+                onPress={() => {
+                  perfTrace('season_option_press', {alreadySelected: active});
+                  onSelect(item);
+                  setOpen(false);
+                  perfTrace('season_picker_close_requested');
+                }}
                 style={{minHeight: 56, paddingVertical: 12, paddingHorizontal: 12, flexDirection: 'row',
                   alignItems: 'center', gap: 12, borderRadius: 6, marginBottom: 4, overflow: 'hidden'}}>
                 {active && <View pointerEvents="none" style={{position: 'absolute', top: 0, right: 0,

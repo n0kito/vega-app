@@ -1,4 +1,5 @@
 import type {AxiosStatic, InternalAxiosRequestConfig} from 'axios';
+import {AppState} from 'react-native';
 
 // Opt-in diagnostic logging. Never include request URLs, headers, bodies or IDs.
 export const isPerfTraceEnabled =
@@ -134,15 +135,21 @@ export const startPerfHeartbeat = () => {
   if (!isPerfTraceEnabled) {return () => {};}
   const intervalMs = 500;
   let expectedAt = perfNow() + intervalMs;
+  const stateSubscription = AppState.addEventListener('change', () => {
+    expectedAt = perfNow() + intervalMs;
+  });
   const timer = setInterval(() => {
     const now = perfNow();
     const lagMs = now - expectedAt;
-    if (lagMs >= 120 && lagMs < 5000) {
+    if (AppState.currentState === 'active' && lagMs >= 120) {
       perfTrace('js_lag', {durationMs: Math.round(lagMs)});
     }
     expectedAt = now + intervalMs;
   }, intervalMs);
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(timer);
+    stateSubscription.remove();
+  };
 };
 
 export const startPerfSpan = (phase: string, fields: TraceFields = {}) => {

@@ -126,6 +126,35 @@ gli span `provider.episodes` dopo l'apertura a cache fredda, un cambio rapido
 di stagione e una riapertura a cache calda. Verificare anche la ripresa e la
 ricomparsa di una serie completata quando esce un nuovo episodio.
 
+Per misurare la risposta a un cambio stagione, registrare il tap Android e
+confrontarlo con `season_option_touch`, `season_option_press`,
+`season_picker_close_requested` e `active_season_committed`. La richiesta
+di chiusura precede la chiusura visibile. Per l'apertura del selettore confrontare
+`season_picker_open_requested` e `season_picker_native_show`. Lo span
+`episodes.prefetch` include anche i risultati serviti dalla cache React Query.
+`season.remember_selection` e `season.progress_snapshot` misurano il lavoro
+sincrono associato alla selezione e al progresso. Correlare queste misure con
+un profilo Hermes, ripetendo prima apertura, riapertura e cambio di stagione
+su AnimeUnity e StreamingUnity.
+
+Su un'installazione pulita del dev client Android API 35, un cambio a una
+stagione di One Piece gia in cache ha impiegato circa 2,5 s tra la richiesta di
+chiusura del selettore e il commit degli episodi. Il profilo mostrava lavoro
+React e parsing HTML per il precaricamento contemporaneo. Con StreamingUnity,
+due cambi a stagioni del Trono di Spade gia in cache hanno impiegato circa
+0,7-0,9 s nello stesso intervallo. Il tempo dei dump di accessibilita non
+misura direttamente il momento del commit.
+
+Nel primo accesso a una scheda AnimeUnity, il profilo Hermes ha identificato
+la conversione in Base64 della cache AniBridge. Un confronto sullo stesso file
+da 9,36 MB ha misurato circa 7,1 s per la scrittura RNFS e 61-63 ms per la
+scrittura UTF-8 nativa di Expo, con contenuto identico in entrambe le prove.
+Nella prima Home StreamingUnity, circa 14,6 s di un profilo di 18 s erano nel
+parsing delle gallerie TMDB. Un confronto su quattro gallerie reali ha restituito
+gli stessi record usando htmlparser2, con 0,10-0,81 s rispetto a 0,44-1,81 s
+con parse5. Questi confronti misurano singoli componenti e non sono benchmark
+end-to-end su un dispositivo fisico.
+
 Il 2 dicembre 2026, con il comportamento ora selezionabile come `lazy`, aprire Alabasta in One Piece sul dev client Android API 35
 con gli episodi a cache fredda ha avviato tre richieste, nell'ordine Alabasta,
 Nebbia Arcobaleno e Isola Invernale. Selezionare Thriller Bark durante il suo

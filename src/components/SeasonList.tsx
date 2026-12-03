@@ -62,6 +62,7 @@ import {
 } from '../lib/services/seriesCatalogSync';
 import {readSharedAnimeEpisodes} from '../lib/services/animeMetadataSharing';
 import {resolveEpisodesThroughTarget} from '../lib/services/episodesThroughTarget';
+import {isPerfTraceEnabled, measurePerfSync, perfTrace, startPerfSpan} from '../lib/utils/perfTrace';
 import {
   clearEpisodePlaybackProgress,
   getSeriesCatalog,
@@ -762,6 +763,15 @@ const SeasonList: React.FC<SeasonListProps> = ({
     contentInfo,
   );
 
+  useEffect(() => {
+    if (!isPerfTraceEnabled || !isFocused) {return;}
+    perfTrace('active_season_committed', {
+      provider: providerValue, loading: episodeLoading, fetching: episodeFetching,
+      count: episodeList.length, directCount: activeSeason?.directLinks?.length ?? 0,
+    });
+  }, [activeSeasonIndex, activeSeason?.directLinks?.length, episodeFetching, episodeList.length,
+    episodeLoading, isFocused, providerValue]);
+
   const updateLocalCatalog = useCallback(() => {
     if (updateSeriesCatalogFromCache({
       contentLink: routeParams.link,
@@ -789,7 +799,16 @@ const SeasonList: React.FC<SeasonListProps> = ({
       if (prefetchLinks.length) {
         seasonPrefetchQueue.replace({
           links: prefetchLinks,
-          load: episodesLink => loadSeasonEpisodes(episodesLink, providerValue, contentInfo),
+          load: async episodesLink => {
+            const finish = startPerfSpan('episodes.prefetch', {provider: providerValue});
+            try {
+              await loadSeasonEpisodes(episodesLink, providerValue, contentInfo);
+              finish();
+            } catch (error) {
+              finish('error');
+              throw error;
+            }
+          },
           onComplete: updateLocalCatalog,
         });
       }
@@ -1116,10 +1135,9 @@ const SeasonList: React.FC<SeasonListProps> = ({
   const handleSeasonChange = useCallback(
     (item: Link) => {
       setActiveSeason(item);
-      cacheStorage.setString(
-        `ActiveSeason${metaTitle + providerValue}`,
-        JSON.stringify(item),
-      );
+      measurePerfSync('season.remember_selection', {provider: providerValue}, () => {
+        cacheStorage.setString(`ActiveSeason${metaTitle + providerValue}`, JSON.stringify(item));
+      });
     },
     [metaTitle, providerValue],
   );
@@ -1173,9 +1191,9 @@ const SeasonList: React.FC<SeasonListProps> = ({
       : [];
 
     const displayedEpisodes = [...allEpisodes, ...allDirectLinks];
-    const snapshot = getEpisodeProgressSnapshot(
+    const snapshot = measurePerfSync('season.progress_snapshot', {provider: providerValue}, () => getEpisodeProgressSnapshot(
       routeParams.link, displayedEpisodes.map(item => item?.link).filter(Boolean),
-    );
+    ));
     displayedEpisodes.forEach(item => {
       if (!item?.link) {
         return;
@@ -1190,7 +1208,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
     setEpisodeProgressMap(prev =>
       areProgressMapsEqual(prev, progressMap) ? prev : progressMap,
     );
-  }, [routeParams.link, episodeList, activeSeason?.directLinks]);
+  }, [routeParams.link, episodeList, activeSeason?.directLinks, providerValue]);
 
   useEffect(() => {
     refreshProgressData();
