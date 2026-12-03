@@ -61,6 +61,7 @@ it('shares manual and playback episode completion while retaining route-specific
 
 it('merges legacy watched marks and keeps watched as the winner', () => {
   const storage = new WatchHistoryStorage();
+  expect(getEpisodeProgressPercent(au, episode(1))).toBe(0);
   storage.addToWatchHistory(entry(sc, 'streamcenter'));
   mainStorage.setArray(`manualWatchedEpisodes_${sc}`, [scEpisode(1)]);
   mainStorage.setArray('manualWatchedEpisodeContents', [sc]);
@@ -70,6 +71,20 @@ it('merges legacy watched marks and keeps watched as the winner', () => {
   expect(getEpisodeProgressPercent(au, episode(1))).toBe(100);
   expect(getEpisodeProgressPercent(sc, scEpisode(1))).toBe(100);
   expect(mainStorage.getArray(`manualWatchedEpisodes_${sc}`)).toBeUndefined();
+});
+
+it('refreshes reads of a bulk mark when the stored series state changes', () => {
+  const episodes = Array.from({length: 1180}, (_, index) => episode(index + 1));
+  markEpisodesManuallyWatched(au, episodes);
+  expect(getEpisodeProgressPercent(sc, scEpisode(1180))).toBe(100);
+  expect(getEpisodeProgressPercent(au, episode(1))).toBe(100);
+
+  setEpisodeManuallyWatched(sc, scEpisode(1180), false);
+  expect(getEpisodeProgressPercent(au, episode(1180))).toBe(0);
+  expect(getEpisodeProgressPercent(au, episode(1))).toBe(100);
+
+  mainStorage.clearAll();
+  expect(getEpisodeProgressPercent(au, episode(1))).toBe(0);
 });
 
 it('keeps one history and Continue Watching card, using the last opened provider', () => {

@@ -1,5 +1,7 @@
+const {Buffer} = require('node:buffer');
 const RNFS = require('@dr.pogodin/react-native-fs');
 const Crypto = require('expo-crypto');
+const FileSystem = require('expo-file-system/legacy');
 const {mainStorage} = require('../src/lib/storage/StorageService');
 const {extensionStorage} = require('../src/lib/storage/extensionStorage');
 const {createProviderContext} = require('../src/lib/providers/providerContext');
@@ -8,6 +10,11 @@ const {
   clearProviderFileCache,
   createAnimeUnityFileCache,
 } = require('../src/lib/providers/providerFileCache');
+
+jest.mock('expo-file-system/legacy', () => ({
+  readAsStringAsync: jest.fn(),
+  writeAsStringAsync: jest.fn(),
+}));
 
 const files = new Map();
 let modifiedAt = Date.now();
@@ -27,20 +34,22 @@ beforeEach(() => {
     }
     return {
       path,
-      size: file.value.length,
+      size: Buffer.byteLength(file.value, 'utf8'),
       mtime: file.mtime,
       isFile: () => true,
     };
   });
-  RNFS.readFile.mockImplementation(async path => {
+  FileSystem.readAsStringAsync.mockImplementation(async uri => {
+    const path = uri.replace(/^file:\/\//, '');
     const file = files.get(path);
     if (!file) {
       throw new Error('ENOENT');
     }
     return file.value;
   });
-  RNFS.writeFile.mockImplementation(async (path, value) => {
+  FileSystem.writeAsStringAsync.mockImplementation(async (uri, value) => {
     modifiedAt += 1000;
+    const path = uri.replace(/^file:\/\//, '');
     files.set(path, {value, mtime: new Date(modifiedAt)});
   });
   RNFS.moveFile.mockImplementation(async (source, destination) => {
@@ -138,6 +147,18 @@ test('persists the AniBridge index across contexts and safely replaces old copie
   await afterRestart.write('anibridge-v3', '{"version":3}');
   expect((await first.read('anibridge-v3')).value).toBe('{"version":3}');
   expect(files.size).toBe(2);
+});
+
+test('reads an existing UTF-8 cache file and keeps it if a new write fails', async () => {
+  const cache = createAnimeUnityFileCache('Nokitomo');
+  const oldPath = `${RNFS.CachesDirectoryPath}/vega-provider-data/mock-digest/anibridge-v3-a.json`;
+  const original = '{"title":"Città — 海 🌊"}';
+  files.set(oldPath, {value: original, mtime: new Date(modifiedAt)});
+  expect((await cache.read('anibridge-v3')).value).toBe(original);
+  FileSystem.writeAsStringAsync.mockRejectedValueOnce(new Error('Disk full'));
+  await expect(cache.write('anibridge-v3', '{"title":"new"}')).rejects.toThrow('Disk full');
+  expect((await cache.read('anibridge-v3')).value).toBe(original);
+  expect([...files.keys()]).toEqual([oldPath]);
 });
 
 test('rejects other keys and clears existing and in-flight cache handles', async () => {

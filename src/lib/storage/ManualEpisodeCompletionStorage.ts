@@ -18,6 +18,12 @@ const keyForContent = (contentLink: string) =>
   `manualWatchedEpisodes_${sharedWatchContentKey(contentLink)}`;
 const CONTENT_KEYS = 'manualWatchedEpisodeContents';
 const migrationRevisions = new Map<string, string>();
+let lastManualSet: {
+  storageKey: string;
+  shared: boolean;
+  revision: number;
+  links: ReadonlySet<string>;
+} | undefined;
 
 const migrationRevision = (): string => [
   mainStorage.getKeyRevision('watchHistory'),
@@ -26,19 +32,28 @@ const migrationRevision = (): string => [
   mainStorage.getKeyRevision('watchHistoryEpisodeKeys'),
 ].join(':');
 
-const getManualSet = (contentLink: string): Set<string> => {
+const getManualSet = (contentLink: string): ReadonlySet<string> => {
   const key = sharedWatchContentKey(contentLink);
+  const storageKey = `manualWatchedEpisodes_${key}`;
+  const shared = key !== contentLink;
+  const needsMigration = shared && migrationRevisions.get(key) !== migrationRevision();
+  const revision = mainStorage.getKeyRevision(storageKey);
+  if (!needsMigration && lastManualSet?.storageKey === storageKey &&
+      lastManualSet.shared === shared && lastManualSet.revision === revision) {
+    return lastManualSet.links;
+  }
+
+  const episodeKeyFor = createSharedWatchEpisodeKeyResolver(contentLink);
   const links = new Set(
-    (mainStorage.getArray<string>(keyForContent(contentLink)) || [])
-      .map(link => sharedWatchEpisodeKey(contentLink, link)),
+    (mainStorage.getArray<string>(storageKey) || []).map(episodeKeyFor),
   );
-  if (key !== contentLink && migrationRevisions.get(key) !== migrationRevision()) {
+  if (needsMigration) {
     let migrated = false;
     for (const alias of relatedWatchContentLinks(contentLink)) {
       if (alias === key) {continue;}
       const legacyKey = `manualWatchedEpisodes_${alias}`;
       for (const episode of mainStorage.getArray<string>(legacyKey) || []) {
-        links.add(sharedWatchEpisodeKey(contentLink, episode));
+        links.add(episodeKeyFor(episode));
         migrated = true;
       }
       if (mainStorage.contains(legacyKey)) {
@@ -47,7 +62,7 @@ const getManualSet = (contentLink: string): Set<string> => {
       }
     }
     if (migrated) {
-      mainStorage.setArray(keyForContent(contentLink), [...links]);
+      mainStorage.setArray(storageKey, [...links]);
       const contents = mainStorage.getArray<string>(CONTENT_KEYS) || [];
       mainStorage.setArray(CONTENT_KEYS, [
         ...new Set([...contents.filter(link =>
@@ -56,6 +71,7 @@ const getManualSet = (contentLink: string): Set<string> => {
     }
     migrationRevisions.set(key, migrationRevision());
   }
+  lastManualSet = {storageKey, shared, revision: mainStorage.getKeyRevision(storageKey), links};
   return links;
 };
 
@@ -142,9 +158,10 @@ export const markEpisodesManuallyWatched = (
   if (!contentLink || episodeLinks.length === 0) {
     return;
   }
+  const episodeKeyFor = createSharedWatchEpisodeKeyResolver(contentLink);
   const next = [...new Set([
     ...getManuallyWatchedEpisodeLinks(contentLink),
-    ...episodeLinks.filter(Boolean).map(link => sharedWatchEpisodeKey(contentLink, link)),
+    ...episodeLinks.filter(Boolean).map(episodeKeyFor),
   ])];
   mainStorage.setArray(keyForContent(contentLink), next);
   const contents = mainStorage.getArray<string>(CONTENT_KEYS) || [];

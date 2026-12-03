@@ -1,4 +1,5 @@
 import * as Crypto from 'expo-crypto';
+import {readAsStringAsync, writeAsStringAsync} from 'expo-file-system/legacy';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 
 const CACHE_ROOT = `${RNFS.CachesDirectoryPath}/vega-provider-data`;
@@ -70,7 +71,7 @@ export const createAnimeUnityFileCache = (sourceAuthor?: string) => {
       const paths = await cachePaths(sourceAuthor);
       for (const entry of await existingEntries(paths)) {
         try {
-          const value = await RNFS.readFile(entry.path, 'utf8');
+          const value = await readAsStringAsync(`file://${entry.path}`);
           if (!isCurrent()) {
             return undefined;
           }
@@ -103,7 +104,8 @@ export const createAnimeUnityFileCache = (sourceAuthor?: string) => {
         await RNFS.mkdir(directory);
         const temporary = `${path}.${Date.now()}-${Math.random().toString(36).slice(2)}.tmp`;
         try {
-          await RNFS.writeFile(temporary, value, 'utf8');
+          // Keep the text conversion native. RNFS encodes large strings on the JS thread.
+          await writeAsStringAsync(`file://${temporary}`, value);
           const written = await RNFS.stat(temporary);
           if (!written.isFile() || written.size > MAX_ENTRY_BYTES) {
             throw new Error('Provider file cache entry is too large');

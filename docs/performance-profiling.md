@@ -149,6 +149,15 @@ Nel primo accesso a una scheda AnimeUnity, il profilo Hermes ha identificato
 la conversione in Base64 della cache AniBridge. Un confronto sullo stesso file
 da 9,36 MB ha misurato circa 7,1 s per la scrittura RNFS e 61-63 ms per la
 scrittura UTF-8 nativa di Expo, con contenuto identico in entrambe le prove.
+La cache AniBridge usa ora la lettura e la scrittura UTF-8 native. Mantiene
+percorso, formato e rotazione dei file, quindi le copie esistenti sono
+riutilizzabili.
+Con i 1.180 episodi di One Piece contrassegnati come visti, un profilo Hermes
+di 20 s ha attribuito circa 12,5 s alla ricostruzione delle marcature durante
+il ridisegno. La lettura riutilizza ora l'insieme normalizzato finché la
+revisione della chiave salvata e lo stato delle migrazioni restano validi.
+Ripetendo la marcatura dall'ultimo episodio con il catalogo già in cache,
+il menu si è chiuso entro 4,9 s e sono state verificate tutte le 1.180 marche.
 Nella prima Home StreamingUnity, circa 14,6 s di un profilo di 18 s erano nel
 parsing delle gallerie TMDB. Un confronto su quattro gallerie reali ha restituito
 gli stessi record usando htmlparser2, con 0,10-0,81 s rispetto a 0,44-1,81 s
