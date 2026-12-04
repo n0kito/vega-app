@@ -36,7 +36,8 @@ it('uses the complete inventory for cold seasons without persisting it as episod
     activeEpisodes: [{title: 'Episode 1', link: 's3e1', episodeNumber: 1}],
     targetLink: 's3e1',
   });
-  expect(selected?.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1']);
+  expect(selected?.episodes.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1']);
+  expect(selected?.completeCatalog?.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1']);
   expect(providerManager.getEpisodeInventory).toHaveBeenCalledTimes(2);
   expect(details).not.toHaveBeenCalled();
   expect(write.mock.calls.map(([kind]) => kind)).toEqual(['episodeInventory', 'episodeInventory']);
@@ -83,7 +84,7 @@ it('shares a pending Info prefetch with the foreground mark action', async () =>
   expect(aggregate.mock.calls[0][0].signal?.aborted).toBe(false);
   release();
   await warming;
-  expect((await selected)?.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1', 's4e1', 's5e1']);
+  expect((await selected)?.episodes.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1', 's4e1', 's5e1']);
   expect(providerManager.getEpisodeInventory).not.toHaveBeenCalled();
 });
 
@@ -114,7 +115,7 @@ it('abandons a cancelled prefetch and lets the next action request a fresh inven
   release();
   await warming;
   expect(aggregate).toHaveBeenCalledTimes(2);
-  expect(selected?.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1', 's4e1', 's5e1']);
+  expect(selected?.episodes.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1', 's4e1', 's5e1']);
   expect(jest.mocked(metadata.writeMetadata).mock.calls).toHaveLength(4);
 });
 
@@ -177,7 +178,8 @@ it('aggregates only missing seasons and keeps the original cutoff and local data
     ],
     targetLink: 's4e1',
   });
-  expect(selected?.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1', 's4e1']);
+  expect(selected?.episodes.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1', 's4e1']);
+  expect(selected?.completeCatalog).toBeUndefined();
   expect(aggregate).toHaveBeenCalledWith({urls: ['season-1', 'season-3'], providerValue: 'fixture'});
   expect(listed).not.toHaveBeenCalledWith('episodes', 'fixture', 'season-4');
   expect(providerManager.getEpisodeInventory).not.toHaveBeenCalled();
@@ -213,7 +215,7 @@ it('reuses only fresh verified inventory for the current provider scope', async 
     activeEpisodes: [{title: 'Target', link: 's4e1'}],
     targetLink: 's4e1',
   });
-  expect(selected?.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1', 's4e1']);
+  expect(selected?.episodes.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1', 's4e1']);
   expect(providerManager.getSeriesEpisodeInventory)
     .toHaveBeenCalledWith({urls: ['old-season', 'season-3'], providerValue});
   expect(inventory.mock.calls.map(([request]) => request.url)).toEqual(['old-season', 'season-3']);
@@ -235,7 +237,7 @@ it('falls back for every requested season after receiving an incomplete aggregat
     activeEpisodes: [{title: 'Target', link: 's3e1'}],
     targetLink: 's3e1',
   });
-  expect(selected?.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1']);
+  expect(selected?.episodes.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1']);
   expect(providerManager.getEpisodeInventory).toHaveBeenCalledTimes(2);
 });
 
@@ -252,7 +254,7 @@ it('uses the complete catalog without requesting every season again', async () =
     activeEpisodes: [{title: 'Episode 1', link: 's2e1', episodeNumber: 1}],
     targetLink: 's2e1',
   });
-  expect(selected?.map(episode => episode.link)).toEqual(['s1e1', 's2e1']);
+  expect(selected?.episodes.map(episode => episode.link)).toEqual(['s1e1', 's2e1']);
   expect(request).not.toHaveBeenCalled();
 });
 
@@ -269,10 +271,27 @@ it('loads only preceding seasons and keeps the persisted catalog untouched', asy
     activeEpisodes: [{title: 'Episode 1', link: 's2e1', episodeNumber: 1}],
     targetLink: 's2e1',
   });
-  expect(selected?.map(episode => episode.link)).toEqual(['s1e1', 's2e1']);
+  expect(selected?.episodes.map(episode => episode.link)).toEqual(['s1e1', 's2e1']);
   expect(request).toHaveBeenCalledTimes(1);
   expect(request).toHaveBeenCalledWith(expect.objectContaining({url: 'season-1', silent: true}));
+  expect(selected?.completeCatalog).toBeUndefined();
   expect(getSeriesCatalog('show')).toBeUndefined();
+});
+
+it('can mark all available installments and resets completion when the catalog gains an episode', async () => {
+  const released = groups.map((group, index) => ({
+    ...group, episodesLink: undefined, directLinks: [{link: `s${index + 1}e1`, title: 'Episode 1'}],
+  }));
+  const result = await resolveEpisodesThroughTarget({
+    contentLink: 'show', providerValue: 'fixture', targetLink: 's3e1',
+    groups: [...released, {title: 'Future', seasonNumber: 4, availabilityStatus: 'upcoming'}],
+  });
+  expect(result?.completeCatalog).toEqual(result?.episodes);
+  markEpisodesManuallyWatched('show', result!.episodes.map(episode => episode.link));
+  setSeriesCatalog('show', result!.completeCatalog!, true);
+  expect(getSeriesCatalog('show')?.fullyWatched).toBe(true);
+  setSeriesCatalog('show', [...result!.completeCatalog!, {link: 's4e1', seasonNumber: 4}], true);
+  expect(getSeriesCatalog('show')?.fullyWatched).toBe(false);
 });
 
 it('does not load specials when marking episodes in a later season', async () => {
@@ -288,7 +307,7 @@ it('does not load specials when marking episodes in a later season', async () =>
     activeEpisodes: [{title: 'Episode 1', link: 's2e1', episodeNumber: 1}],
     targetLink: 's2e1',
   });
-  expect(selected?.map(episode => episode.link)).toEqual(['s1e1', 's2e1']);
+  expect(selected?.episodes.map(episode => episode.link)).toEqual(['s1e1', 's2e1']);
   expect(request).toHaveBeenCalledTimes(1);
   expect(request).not.toHaveBeenCalledWith(expect.objectContaining({url: 'specials'}));
 });

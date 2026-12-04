@@ -15,6 +15,11 @@ type Options = {
   targetLink: string;
 };
 
+type ResolvedMarkThrough = {
+  episodes: SeriesCatalogEpisode[];
+  completeCatalog?: SeriesCatalogEpisode[];
+};
+
 const isUsableInventory = (episodes: unknown): episodes is EpisodeLink[] =>
   Array.isArray(episodes) &&
   episodes.length > 0 &&
@@ -164,7 +169,7 @@ export const prefetchMarkThroughInventory = async ({
 /** Resolve only the seasons needed for this action; never save a partial series catalog. */
 export const resolveEpisodesThroughTarget = async ({
   contentLink, providerValue, groups, activeSeasonLink, activeEpisodes, targetLink,
-}: Options): Promise<SeriesCatalogEpisode[] | null> => {
+}: Options): Promise<ResolvedMarkThrough | null> => {
   const available = groups.filter(canMarkGroup);
   const targetGroup = available.find(group =>
     group.directLinks?.some(episode => episode.link === targetLink) ||
@@ -187,7 +192,7 @@ export const resolveEpisodesThroughTarget = async ({
   if (cachedCatalog?.complete && cachedLinks.has(targetLink) && catalogCoversRequired) {
     const resolved = getEpisodesThroughTarget(cachedCatalog, targetLink);
     if (resolved) {
-      return resolved;
+      return {episodes: resolved};
     }
   }
 
@@ -219,6 +224,15 @@ export const resolveEpisodesThroughTarget = async ({
     }
   }
 
+  const catalogEntries = (group: Link, episodes: EpisodeLink[]): SeriesCatalogEpisode[] =>
+    episodes.filter(episode => !!episode.link).map(episode => ({
+      link: episode.link,
+      title: episode.title,
+      episodeNumber: episode.episodeNumber,
+      seasonNumber: episode.seasonNumber ?? group.seasonNumber,
+      seasonEpisodesLink: group.episodesLink,
+    }));
+
   const loadGroup = async (group: Link): Promise<SeriesCatalogEpisode[]> => {
     let episodes: EpisodeLink[] = [];
     if (group.episodesLink === activeSeasonLink && activeEpisodes?.length) {
@@ -249,24 +263,38 @@ export const resolveEpisodesThroughTarget = async ({
     if (!episodes.some(episode => !!episode.link)) {
       throw new Error('Season episodes unavailable');
     }
-    return episodes.filter(episode => !!episode.link).map(episode => ({
-      link: episode.link,
-      title: episode.title,
-      episodeNumber: episode.episodeNumber,
-      seasonNumber: episode.seasonNumber ?? group.seasonNumber,
-      seasonEpisodesLink: group.episodesLink,
-    }));
+    return catalogEntries(group, episodes);
   };
   const groupEpisodes: SeriesCatalogEpisode[][] = [];
   for (let index = 0; index < required.length; index += 3) {
     groupEpisodes.push(...await Promise.all(required.slice(index, index + 3).map(loadGroup)));
   }
   const episodes = groupEpisodes.flat();
-  return getEpisodesThroughTarget({
+  const selected = getEpisodesThroughTarget({
     episodeLinks: episodes.map(episode => episode.link),
     episodes,
     complete: true,
     fullyWatched: false,
     updatedAt: Date.now(),
   }, targetLink);
+  if (!selected) {return null;}
+  if (required.length !== available.length) {return {episodes: selected};}
+
+  // Specials are not marked by this action. They still count toward a complete
+  // catalog, so include them only when their episode list is already available.
+  const completeCatalog: SeriesCatalogEpisode[] = [];
+  let regularIndex = 0;
+  for (const group of groups) {
+    if (group.availabilityStatus === 'upcoming') {continue;}
+    if (group.seasonNumber !== 0) {
+      for (const episode of groupEpisodes[regularIndex++]) {completeCatalog.push(episode);}
+      continue;
+    }
+    const specialEpisodes = group.episodesLink
+      ? readMetadata<EpisodeLink[]>('episodes', providerValue, group.episodesLink)?.value
+      : group.directLinks;
+    if (!isUsableInventory(specialEpisodes)) {return {episodes: selected};}
+    for (const episode of catalogEntries(group, specialEpisodes)) {completeCatalog.push(episode);}
+  }
+  return {episodes: selected, completeCatalog};
 };

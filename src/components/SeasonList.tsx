@@ -74,6 +74,7 @@ import {
   getSeriesCatalogRevision,
   recomputeSeriesCompletion,
   recordEpisodePlaybackProgress,
+  setSeriesCatalog,
 } from '../lib/storage/SeriesCompletionStorage';
 import {
   getWatchProgressString,
@@ -2430,7 +2431,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
     const finish = startPerfSpan('episodes.mark_through', {provider: providerValue});
     let outcome = 'ok';
     try {
-      const episodes = await traceAsync('episodes.mark_through.resolve', {provider: providerValue}, () => resolveEpisodesThroughTarget({
+      const resolved = await traceAsync('episodes.mark_through.resolve', {provider: providerValue}, () => resolveEpisodesThroughTarget({
         contentLink: routeParams.link,
         providerValue,
         groups: LinkList,
@@ -2438,13 +2439,14 @@ const SeasonList: React.FC<SeasonListProps> = ({
         activeEpisodes: episodeList,
         targetLink,
       }));
-      if (!episodes) {
+      if (!resolved) {
         outcome = 'unavailable';
         Alert.alert(t('Episodes unavailable'), t('Unable to load complete series episodes'));
         return;
       }
       clearTimeout(showBusy);
       unstable_batchedUpdates(() => {
+        const {episodes, completeCatalog} = resolved;
         const progress = getEpisodeProgressSnapshot(
           routeParams.link, episodes.map(episode => episode.link),
         );
@@ -2453,11 +2455,16 @@ const SeasonList: React.FC<SeasonListProps> = ({
         );
         if (remaining.length > 0) {
           markEpisodesManuallyWatched(routeParams.link, remaining.map(episode => episode.link));
-          recomputeSeriesCompletion(routeParams.link);
+        }
+        const catalogChanged = completeCatalog && setSeriesCatalog(routeParams.link, completeCatalog, true);
+        if (!catalogChanged) {
+          if (remaining.length > 0) {recomputeSeriesCompletion(routeParams.link);}
+          updateLocalCatalog(false);
+        }
+        if (remaining.length > 0) {
           refreshVisibleProgress.current();
         }
         // The history write below publishes the new catalog and progress together.
-        updateLocalCatalog(false);
         recordManualHistory(targetLink);
         setMarkingThrough(false);
       });
