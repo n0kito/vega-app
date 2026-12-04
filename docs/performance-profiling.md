@@ -471,6 +471,34 @@ ritardi a un componente specifico. Tracce e schermate locali sono in
 `.codex/skeleton-fix-20261021/`, ignorata da Git.
 
 
+## Segna come visti fino a qui
+
+La traccia opt-in `episodes.mark_through` misura l'azione dal gestore del tap
+alla pubblicazione dei progressi e della cronologia. La sottotraccia
+`episodes.mark_through.resolve` misura la ricerca degli episodi fino al target.
+Confrontare queste durate con gli eventi `js_lag` successivi al salvataggio.
+I progressi delle righe, la cronologia e il catalogo locale vengono pubblicati
+nello stesso aggiornamento dopo il salvataggio. Se l'azione resta in attesa,
+la scheda mostra l'indicatore dopo 250 ms. La coda di caricamento anticipato
+attende il termine dell'azione prima di avviare altre stagioni.
+
+Per ripetere la prova usare il dev client su Medium_phone_API_35 e l'ultimo
+episodio disponibile di One Piece. Confrontare catalogo completo, cache episodi
+incompleta e cache inventario già popolata. Gli inventari completi sono
+riutilizzati per 15 minuti per la stessa versione, sorgente e finestra del
+provider e vivono in una cache separata dai dettagli degli episodi. Verificare
+il numero di episodi segnati e riprovare con un episodio intermedio, oltre a
+controllare apertura della scheda e cambio stagione durante l'attesa.
+
+Nel dev client del 4 dicembre 2026, con target 1180 di One Piece, sono stati
+salvati tutti i 1.180 episodi. Con 22 letture di stagione escluse dalla cache
+per la prova, il tempo dal tap al salvataggio è passato da 6,3 a 5,2 secondi
+e il ritardo JavaScript successivo da circa 3,5 a 1,4 secondi. Ripetendo
+l'azione con gli inventari già verificati, il salvataggio è avvenuto in
+0,34 secondi senza richieste all'inventario remoto. Con il catalogo completo
+la pausa JavaScript dopo il tap è passata da circa 3,3 a 1,8 secondi. Sono
+campioni del dev client e variano con la rete e con il carico dell'emulatore.
+
 ## Presentazione del hero
 
 `hero_ready` misura dal montaggio della card al completamento dei metadati e dei caricamenti nativi di sfondo/logo; `hero_presented` riporta l'attesa dalla richiesta di selezione alla pubblicazione della card. Contengono soltanto provider e durata, senza identificativi o URL. Il primo evento puo riguardare una slide preparata fuori vista; non equivale alla sua presentazione. La prima selezione include l'attesa del catalogo dal montaggio del carosello. Per i test a freddo chiudere il processo e svuotare anche il database SQLite dei metadati e le cache immagini nel solo profilo QA: Cancella cache nelle impostazioni non basta. Conservare provider e impostazioni per confronti equivalenti.

@@ -365,4 +365,4 @@ const DownloadComponent = ({
   );
 };
 
-export default DownloadComponent;
+export default React.memo(DownloadComponent);

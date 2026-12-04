@@ -35,6 +35,8 @@ export type SeriesCatalog = {
 type EpisodeProgress = Record<string, number>;
 
 const catalogKey = (contentLink: string) => `seriesCatalog_${contentLink}`;
+export const getSeriesCatalogRevision = (contentLink: string): number =>
+  mainStorage.getKeyRevision(catalogKey(contentLink));
 const progressKey = (contentLink: string) =>
   sharedEpisodeProgressKey(contentLink);
 const CATALOG_KEYS = 'seriesCatalogContentLinks';

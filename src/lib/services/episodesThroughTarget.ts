@@ -2,6 +2,7 @@ import type {EpisodeLink, Link} from '../providers/types';
 import {readMetadata, writeMetadata} from '../storage/MetadataDatabase';
 import {getSeriesCatalog, type SeriesCatalogEpisode} from '../storage/SeriesCompletionStorage';
 import {getEpisodesThroughTarget} from '../utils/episodesThroughTarget';
+import {getProviderCacheScope} from '../utils/providerCacheScope';
 import {providerManager} from './ProviderManager';
 
 type Options = {
@@ -17,6 +18,8 @@ const isUsableInventory = (episodes: unknown): episodes is EpisodeLink[] =>
   Array.isArray(episodes) &&
   episodes.length > 0 &&
   episodes.every(episode => typeof episode?.link === 'string' && !!episode.link.trim());
+
+const INVENTORY_MAX_AGE_MS = 15 * 60 * 1000;
 
 /** Resolve only the seasons needed for this action; never save a partial series catalog. */
 export const resolveEpisodesThroughTarget = async ({
@@ -51,6 +54,13 @@ export const resolveEpisodesThroughTarget = async ({
 
   const localEpisodes = new Map<string, EpisodeLink[]>();
   const missing = new Set<string>();
+  const providerScope = getProviderCacheScope(providerValue);
+  const rememberInventory = (url: string, episodes: EpisodeLink[]) => {
+    // Keep only the fields used for ordering and identifying watched episodes.
+    const inventory = episodes.map(({link, title, episodeNumber, seasonNumber}) =>
+      ({link, title, episodeNumber, seasonNumber}));
+    writeMetadata('episodeInventory', providerValue, url, inventory, providerScope);
+  };
   for (const {episodesLink: url} of required) {
     if (!url || localEpisodes.has(url) || missing.has(url)) {
       continue;
@@ -60,9 +70,16 @@ export const resolveEpisodesThroughTarget = async ({
       : readMetadata<EpisodeLink[]>('episodes', providerValue, url)?.value;
     if (cached?.length) {
       localEpisodes.set(url, cached);
-    } else {
-      missing.add(url);
+      continue;
     }
+    const inventory = readMetadata<EpisodeLink[]>('episodeInventory', providerValue, url);
+    if (inventory?.providerVersion === providerScope &&
+        Date.now() - inventory.updatedAt < INVENTORY_MAX_AGE_MS &&
+        isUsableInventory(inventory.value)) {
+      localEpisodes.set(url, inventory.value);
+      continue;
+    }
+    missing.add(url);
   }
   if (missing.size > 1) {
     const inventory = await providerManager.getSeriesEpisodeInventory({
@@ -80,6 +97,7 @@ export const resolveEpisodesThroughTarget = async ({
       if (inventory.seasons.length === missing.size && byUrl.size === missing.size) {
         for (const [url, episodes] of byUrl) {
           localEpisodes.set(url, episodes);
+          rememberInventory(url, episodes);
         }
       }
     }
@@ -100,6 +118,7 @@ export const resolveEpisodesThroughTarget = async ({
           .catch(() => undefined);
         if (inventory?.complete === true && isUsableInventory(inventory.episodes)) {
           episodes = inventory.episodes;
+          rememberInventory(url, episodes);
         } else {
           episodes = await providerManager.getEpisodes({url, providerValue, silent: true});
           if (episodes.length) {

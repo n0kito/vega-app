@@ -87,6 +87,11 @@ export const metadataIdentity = (provider: string, link: string): string => {
   return value;
 };
 
+// Inventory keys encode the exact window, language and route. Metadata aliases
+// that coalesce title URLs must never coalesce these inventories.
+const storageIdentity = (kind: string, provider: string, identity: string): string =>
+  kind === 'episodeInventory' ? identity : metadataIdentity(provider, identity);
+
 export const readMetadata = <T>(
   kind: string,
   provider: string,
@@ -100,7 +105,7 @@ export const readMetadata = <T>(
     try {
       const row = db.getFirstSync<MetadataRow>(
         'SELECT value_json, updated_at, checked_at, provider_version, catalog_revision FROM metadata_records WHERE kind = ? AND provider = ? AND identity = ?',
-        [kind, providerNamespace(provider), metadataIdentity(provider, identity)],
+        [kind, providerNamespace(provider), storageIdentity(kind, provider, identity)],
       );
       if (!row) {
         return undefined;
@@ -147,7 +152,7 @@ export const writeMetadata = <T>(
       [
         kind,
         providerNamespace(provider),
-        metadataIdentity(provider, identity),
+        storageIdentity(kind, provider, identity),
         JSON.stringify(value),
         now,
         now,
@@ -182,7 +187,7 @@ export const markMetadataChecked = (
         providerVersion ?? null,
         kind,
         providerNamespace(provider),
-        metadataIdentity(provider, identity),
+        storageIdentity(kind, provider, identity),
       ],
       );
     } catch (error) {
@@ -204,7 +209,7 @@ export const removeMetadata = (
     try {
       db.runSync(
       'DELETE FROM metadata_records WHERE kind = ? AND provider = ? AND identity = ?',
-      [kind, providerNamespace(provider), metadataIdentity(provider, identity)],
+      [kind, providerNamespace(provider), storageIdentity(kind, provider, identity)],
       );
     } catch (error) {
       console.warn('Metadata database delete failed:', error);

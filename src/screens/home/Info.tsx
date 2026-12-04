@@ -451,6 +451,16 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     onExhausted: () => repairBrokenArtwork('logo'),
   });
 
+  const episodeContentIds = useMemo(() => ({
+    malId: animeExternalIds.malId,
+    anilistId: animeExternalIds.anilistId,
+    imdbId: info?.imdbId || info?.extra?.ids?.imdbShowIds?.[0] || info?.extra?.ids?.imdbMovieIds?.[0],
+    tmdbId: info?.extra?.ids?.tmdbShowIds?.[0] || info?.extra?.ids?.tmdbMovieIds?.[0],
+  }), [animeExternalIds, info?.extra?.ids, info?.imdbId]);
+  const episodeArtwork = useMemo(() => ({
+    logo: logoImage, poster: posterImage, background: backgroundImage,
+  }), [logoImage, posterImage, backgroundImage]);
+
   const trailerUrl = useMemo(
     () => firstTrailerUrl(info?.trailers) ||
       firstTrailerUrl(meta?.trailers?.map(trailer => trailer.source)),
@@ -1090,23 +1100,9 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                           aniSkipMalId={
                             animeExternalIds.malId
                           }
-                          contentIds={{
-                            malId: animeExternalIds.malId,
-                            anilistId: animeExternalIds.anilistId,
-                            imdbId:
-                              info?.imdbId ||
-                              info?.extra?.ids?.imdbShowIds?.[0] ||
-                              info?.extra?.ids?.imdbMovieIds?.[0],
-                            tmdbId:
-                              info?.extra?.ids?.tmdbShowIds?.[0] ||
-                              info?.extra?.ids?.tmdbMovieIds?.[0],
-                          }}
+                          contentIds={episodeContentIds}
                           LinkList={filteredLinkList}
-                          poster={{
-                            logo: logoImage,
-                            poster: posterImage,
-                            background: backgroundImage,
-                          }}
+                          poster={episodeArtwork}
                           type={info?.type || 'series'}
                           metaTitle={displayTitle}
                           routeParams={activeRouteParams}

@@ -1,6 +1,6 @@
 import {
+  createSharedWatchEpisodeKeyResolver,
   getWatchProgressString,
-  sameWatchEpisode,
   sharedWatchContentKey,
 } from '../storage/SharedAnimeWatchIdentity';
 import {WatchHistoryItem} from '../storage/WatchHistoryStorage';
@@ -85,24 +85,25 @@ export const getContinueWatchingPresentation = (
     item.link, episodes.map(episode => episode.link),
   );
 
-  let lastEpisodeLink = manualLatest
+  const lastEpisodeLink = manualLatest
     ? item.manualEpisodeLink || ''
     : getPlaybackProgress(item.link).episodeLink;
-  let lastIndex = episodes.findIndex(episode =>
-    sameWatchEpisode(item.link, episode.link, lastEpisodeLink));
+  const episodeKey = createSharedWatchEpisodeKeyResolver(item.link);
+  let lastEpisodeKey = episodeKey(lastEpisodeLink);
+  let lastIndex = episodes.findIndex(episode => episodeKey(episode.link) === lastEpisodeKey);
   if (lastIndex < 0 && item.episodeNumber != null) {
     lastIndex = episodes.findIndex(episode =>
       episode.episodeNumber === item.episodeNumber &&
       (item.seasonNumber == null || episode.seasonNumber === item.seasonNumber),
     );
     if (lastIndex >= 0) {
-      lastEpisodeLink = episodes[lastIndex].link;
+      lastEpisodeKey = episodeKey(episodes[lastIndex].link);
     }
   }
 
   const progressFor = (episode: SeriesCatalogEpisode) => {
     const recorded = episodeProgress.get(episode.link) || 0;
-    return !manualLatest && sameWatchEpisode(item.link, episode.link, lastEpisodeLink)
+    return !manualLatest && episodeKey(episode.link) === lastEpisodeKey
       ? Math.max(recorded, historyProgress)
       : recorded;
   };

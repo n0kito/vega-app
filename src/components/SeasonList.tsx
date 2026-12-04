@@ -1,6 +1,6 @@
 import VegaModal from './VegaModal';
 import {DRM_PLAYER_ONLY} from '../lib/utils/streamDrm';
-import React, {useState, useMemo, useCallback, useEffect, useRef} from 'react';
+import React, {useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef} from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,9 @@ import {
   ScrollView,
   TextInput,
   AppState,
+  unstable_batchedUpdates,
 } from 'react-native';
+import {useShallow} from 'zustand/react/shallow';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {
   useFocusEffect,
@@ -62,10 +64,11 @@ import {
 } from '../lib/services/seriesCatalogSync';
 import {readSharedAnimeEpisodes} from '../lib/services/animeMetadataSharing';
 import {resolveEpisodesThroughTarget} from '../lib/services/episodesThroughTarget';
-import {isPerfTraceEnabled, measurePerfSync, perfTrace, startPerfSpan} from '../lib/utils/perfTrace';
+import {isPerfTraceEnabled, measurePerfSync, perfTrace, startPerfSpan, traceAsync} from '../lib/utils/perfTrace';
 import {
   clearEpisodePlaybackProgress,
   getSeriesCatalog,
+  getSeriesCatalogRevision,
   recomputeSeriesCompletion,
   recordEpisodePlaybackProgress,
 } from '../lib/storage/SeriesCompletionStorage';
@@ -474,7 +477,14 @@ const SeasonList: React.FC<SeasonListProps> = ({
     showFillerLabels,
     type,
   ]);
-  const {history, addItem, recordManualEpisode, updatePlaybackInfo, refreshHistory, classifyHistoryItem} = useWatchHistoryStore(state => state);
+  const {addItem, recordManualEpisode, updatePlaybackInfo, refreshHistory, classifyHistoryItem} =
+    useWatchHistoryStore(useShallow(state => ({
+      addItem: state.addItem,
+      recordManualEpisode: state.recordManualEpisode,
+      updatePlaybackInfo: state.updatePlaybackInfo,
+      refreshHistory: state.refreshHistory,
+      classifyHistoryItem: state.classifyHistoryItem,
+    })));
   useEffect(() => {
     classifyHistoryItem(routeParams.link, type !== 'movie');
   }, [classifyHistoryItem, routeParams.link, type]);
@@ -772,14 +782,14 @@ const SeasonList: React.FC<SeasonListProps> = ({
   }, [activeSeasonIndex, activeSeason?.directLinks?.length, episodeFetching, episodeList.length,
     episodeLoading, isFocused, providerValue]);
 
-  const updateLocalCatalog = useCallback(() => {
+  const updateLocalCatalog = useCallback((publishHistory = true) => {
     if (updateSeriesCatalogFromCache({
       contentLink: routeParams.link,
       providerValue,
       groups: LinkList,
       activeSeasonLink: activeSeason?.episodesLink,
       activeEpisodes: episodeList,
-    })) {
+    }) && publishHistory) {
       refreshHistory();
     }
   }, [LinkList, activeSeason?.episodesLink, episodeList, providerValue, refreshHistory, routeParams.link]);
@@ -837,6 +847,11 @@ const SeasonList: React.FC<SeasonListProps> = ({
   const [vlcLoading, setVlcLoading] = useState<boolean>(false);
   const [markingThrough, setMarkingThrough] = useState(false);
   const markingThroughRef = useRef(false);
+  const seasonPickerOpenRef = useRef(false);
+  const handleSeasonPickerInteraction = useCallback((open: boolean) => {
+    seasonPickerOpenRef.current = open;
+    seasonPrefetchQueue.setPaused(open || markingThroughRef.current);
+  }, [seasonPrefetchQueue]);
   const [stickyMenu, setStickyMenu] = useState<StickyMenuState>({
     active: false,
   });
@@ -932,13 +947,20 @@ const SeasonList: React.FC<SeasonListProps> = ({
       link => link && link.title && link.link,
     );
   }, [activeSeason?.directLinks, normalizedEpisodes.length]);
-  const historyItem = useMemo(
-    () => {
-      const item = history.find(entry => sameWatchContent(entry.link, routeParams.link));
-      return item ? {...item, link: routeParams.link} : undefined;
-    },
-    [history, routeParams.link],
-  );
+  const historyItem = useWatchHistoryStore(useShallow(state => {
+    const item = state.history.find(entry => sameWatchContent(entry.link, routeParams.link));
+    if (!item) {return undefined;}
+    const {
+      id, title, isSeries, progress, duration, currentTime, episodeNumber,
+      seasonNumber, manualEpisodeLink, manualSeasonEpisodesLink, manualMarkedAt,
+    } = item;
+    return {
+      id, title, link: routeParams.link, isSeries, progress, duration, currentTime,
+      episodeNumber, seasonNumber, manualEpisodeLink, manualSeasonEpisodesLink, manualMarkedAt,
+    };
+  }));
+  const catalogRevision = useWatchHistoryStore(() =>
+    getSeriesCatalogRevision(routeParams.link));
   const manualMarkIsLatest = historyItem?.isSeries && isLatestManualEpisodeMark(historyItem);
   const latestEpisodeLink = manualMarkIsLatest ? historyItem?.manualEpisodeLink : resumeProgress?.episodeLink;
   const completedResumeLink = historyItem?.isSeries && latestEpisodeLink &&
@@ -959,6 +981,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
     [
       activeSeason,
       historyItem,
+      catalogRevision,
       routeParams.continueWatchingTarget,
       routeParams.link,
       completedResumeLink,
@@ -1119,11 +1142,6 @@ const SeasonList: React.FC<SeasonListProps> = ({
     return normalizedDirectLinks;
   }, [normalizedDirectLinks, sortOrder]);
 
-  // Memoized completion checker
-  const isCompleted = useCallback((link: string) => {
-    return getEpisodeProgressPercent(routeParams.link, link) >= WATCH_COMPLETION_PERCENT;
-  }, [routeParams.link]);
-
   // Memoized toggle sort order
   const toggleSortOrder = useCallback(() => {
     const newOrder = sortOrder === 'asc' ? 'desc' : 'asc';
@@ -1210,6 +1228,11 @@ const SeasonList: React.FC<SeasonListProps> = ({
       areProgressMapsEqual(prev, progressMap) ? prev : progressMap,
     );
   }, [routeParams.link, episodeList, activeSeason?.directLinks, providerValue]);
+
+  const refreshVisibleProgress = useRef(refreshProgressData);
+  useLayoutEffect(() => {
+    refreshVisibleProgress.current = refreshProgressData;
+  }, [refreshProgressData]);
 
   useFocusEffect(refreshProgressData);
 
@@ -2360,41 +2383,54 @@ const SeasonList: React.FC<SeasonListProps> = ({
       return;
     }
     markingThroughRef.current = true;
-    setMarkingThrough(true);
+    seasonPrefetchQueue.setPaused(true);
     setStickyMenu({active: false});
+    const showBusy = setTimeout(() => setMarkingThrough(true), 250);
+    const finish = startPerfSpan('episodes.mark_through', {provider: providerValue});
+    let outcome = 'ok';
     try {
-      const episodes = await resolveEpisodesThroughTarget({
+      const episodes = await traceAsync('episodes.mark_through.resolve', {provider: providerValue}, () => resolveEpisodesThroughTarget({
         contentLink: routeParams.link,
         providerValue,
         groups: LinkList,
         activeSeasonLink: activeSeason?.episodesLink,
         activeEpisodes: episodeList,
         targetLink,
-      });
+      }));
       if (!episodes) {
+        outcome = 'unavailable';
         Alert.alert(t('Episodes unavailable'), t('Unable to load complete series episodes'));
         return;
       }
-      const progress = getEpisodeProgressSnapshot(
-        routeParams.link, episodes.map(episode => episode.link),
-      );
-      const remaining = episodes.filter(episode =>
-        (progress.get(episode.link) || 0) < WATCH_COMPLETION_PERCENT,
-      );
-      if (remaining.length > 0) {
-        markEpisodesManuallyWatched(routeParams.link, remaining.map(episode => episode.link));
-        recomputeSeriesCompletion(routeParams.link);
-        refreshProgressData();
-      }
-      updateLocalCatalog();
-      recordManualHistory(targetLink);
+      clearTimeout(showBusy);
+      unstable_batchedUpdates(() => {
+        const progress = getEpisodeProgressSnapshot(
+          routeParams.link, episodes.map(episode => episode.link),
+        );
+        const remaining = episodes.filter(episode =>
+          (progress.get(episode.link) || 0) < WATCH_COMPLETION_PERCENT,
+        );
+        if (remaining.length > 0) {
+          markEpisodesManuallyWatched(routeParams.link, remaining.map(episode => episode.link));
+          recomputeSeriesCompletion(routeParams.link);
+          refreshVisibleProgress.current();
+        }
+        // The history write below publishes the new catalog and progress together.
+        updateLocalCatalog(false);
+        recordManualHistory(targetLink);
+        setMarkingThrough(false);
+      });
     } catch {
+      outcome = 'error';
       Alert.alert(t('Episodes unavailable'), t('Unable to load complete series episodes'));
     } finally {
+      clearTimeout(showBusy);
       markingThroughRef.current = false;
-      setMarkingThrough(false);
+      seasonPrefetchQueue.setPaused(seasonPickerOpenRef.current);
+      if (outcome !== 'ok') {setMarkingThrough(false);}
+      finish(outcome);
     }
-  }, [LinkList, activeSeason?.episodesLink, episodeList, providerValue, recordManualHistory, refreshProgressData, routeParams.link, stickyMenu.link, t, updateLocalCatalog]);
+  }, [LinkList, activeSeason?.episodesLink, episodeList, providerValue, recordManualHistory, routeParams.link, seasonPrefetchQueue, stickyMenu.link, t, updateLocalCatalog]);
 
   // Memoized mark as unwatched handler
   const markAsUnwatched = useCallback(() => {
@@ -2731,7 +2767,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
           key={item.link + index}
           className={`w-full my-1 justify-center items-center gap-2 flex-row
           ${
-            isCompleted(item.link) || stickyMenu.link === item.link
+            (episodeProgressMap[item.link] || 0) >= WATCH_COMPLETION_PERCENT || stickyMenu.link === item.link
               ? 'opacity-60'
               : ''
           }
@@ -2810,7 +2846,6 @@ const SeasonList: React.FC<SeasonListProps> = ({
       );
     },
     [
-      isCompleted,
       stickyMenu.link,
       playHandler,
       metaTitle,
@@ -2867,7 +2902,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
           key={item.link + index}
           className={`w-full my-2 justify-center items-center gap-2 flex-row
           ${
-            isCompleted(item.link) || stickyMenu.link === item.link
+            (episodeProgressMap[item.link] || 0) >= WATCH_COMPLETION_PERCENT || stickyMenu.link === item.link
               ? 'opacity-60'
               : ''
           }
@@ -2970,7 +3005,6 @@ const SeasonList: React.FC<SeasonListProps> = ({
       );
     },
     [
-      isCompleted,
       stickyMenu.link,
       playHandler,
       metaTitle,
@@ -3047,7 +3081,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
   const seasonPicker = (
     <InfoSeasonPicker key="season-picker" items={linkListWithDisplayTitle}
       selected={activeSeasonValue} onSelect={handleSeasonChange}
-      onInteractionChange={seasonPrefetchQueue.setPaused} />
+      onInteractionChange={handleSeasonPickerInteraction} />
   );
 
   // Show loading skeleton while episodes are loading
@@ -3333,7 +3367,7 @@ const SeasonList: React.FC<SeasonListProps> = ({
                 <Ionicons name="close" size={24} color="white" />
               </TouchableOpacity>
             </View>
-            {isCompleted(stickyMenu.link || '') ? (
+            {getEpisodeProgressPercent(routeParams.link, stickyMenu.link || '') >= WATCH_COMPLETION_PERCENT ? (
               <TouchableOpacity
                 className="flex-row items-center min-h-16 border-t border-white/10"
                 onPress={markAsUnwatched}>
@@ -3370,4 +3404,4 @@ const SeasonList: React.FC<SeasonListProps> = ({
   );
 };
 
-export default SeasonList;
+export default React.memo(SeasonList);
