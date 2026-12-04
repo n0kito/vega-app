@@ -38,7 +38,6 @@ import {QueryErrorBoundary} from '../../components/ErrorBoundary';
 import SkeletonLoader from '../../components/Skeleton';
 import {useTranslation} from 'react-i18next';
 import {hasItaBadge} from '../../lib/utils/helpers';
-import {firstTrailerUrl} from '../../lib/utils/trailerUrl';
 import {getInfoBadges, localizeInfoGenres} from '../../lib/utils/infoLabels';
 import type {
   Info as ProviderInfo,
@@ -148,6 +147,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const {
     info,
     meta,
+    trailerUrl,
     isLoading: infoLoading,
     error,
     refetch,
@@ -461,11 +461,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     logo: logoImage, poster: posterImage, background: backgroundImage,
   }), [logoImage, posterImage, backgroundImage]);
 
-  const trailerUrl = useMemo(
-    () => firstTrailerUrl(info?.trailers) ||
-      firstTrailerUrl(meta?.trailers?.map(trailer => trailer.source)),
-    [info?.trailers, meta?.trailers],
-  );
 
   const handleBackgroundError = useCallback(
     (event: any) => {

@@ -4,6 +4,7 @@ import {providerManager} from '../services/ProviderManager';
 import {cacheStorage} from '../storage';
 import i18n from '../../i18n';
 import {fetchAnimeMetadata} from '../services/animeMeta';
+import {firstTrailerUrl} from '../utils/trailerUrl';
 import {
   buildProviderCacheKey,
   getProviderCacheScope,
@@ -265,6 +266,22 @@ const useAnimeMetadata = (
   });
 };
 
+const useInfoTrailer = (link: string, provider: string, info: Info | undefined) => {
+  const scope = getProviderCacheScope(provider);
+  const lookup = info && link && provider ? providerManager.getTrailerLookup(provider, link) : undefined;
+  const ids = info?.extra?.ids;
+  const query = useQuery({
+    queryKey: ['providerTrailer', scope, link, info?.type, info?.imdbId,
+      ids?.anilistId, ids?.malId, ids?.anilistIds?.[0], ids?.malIds?.[0]],
+    enabled: !!lookup && !!info,
+    queryFn: async () => info && lookup ? firstTrailerUrl([await lookup(info)]) ?? null : null,
+    staleTime: item => item.state.data ? 12 * 60 * 60 * 1000 : 60 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    retry: false,
+  });
+  return {url: query.data, pending: !!lookup && query.isPending};
+};
+
 // Combined hook for both info and metadata
 export const useContentDetails = (link: string, providerValue: string) => {
   const metadataProvider = getMetadataSourceProvider(providerValue, link);
@@ -290,6 +307,10 @@ export const useContentDetails = (link: string, providerValue: string) => {
     error: metaError,
     refetch: refetchMeta,
   } = useAnimeMetadata(externalAnimeIds, providerValue);
+  const deferredTrailer = useInfoTrailer(link, providerValue, info);
+  const trailerUrl = deferredTrailer.pending ? undefined :
+    deferredTrailer.url || firstTrailerUrl(info?.trailers) ||
+      firstTrailerUrl(meta?.trailers?.map(item => item.source));
 
   const artworkSources = info?.extra?.artworkSources;
   const animeArtworkNeedsFallback =
@@ -303,6 +324,7 @@ export const useContentDetails = (link: string, providerValue: string) => {
   return {
     info,
     meta,
+    trailerUrl,
     isLoading: infoLoading || (animeArtworkNeedsFallback && metaLoading),
     isMetaLoading: metaLoading,
     error: !info ? infoError || metaError : undefined,

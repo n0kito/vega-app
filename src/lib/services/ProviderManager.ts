@@ -359,6 +359,7 @@ export class ProviderManager {
             link,
             provider,
             purpose,
+            deferTrailer: true,
             providerContext,
           }),
       );
@@ -470,6 +471,26 @@ export class ProviderManager {
     );
     return result && typeof result === 'object' && 'thumbnail' in result &&
       typeof result.thumbnail === 'string' ? result.thumbnail : undefined;
+  };
+
+  getTrailerLookup = (provider: string, link: string) => {
+    const metaModule = extensionManager.getProviderModules(provider)?.modules.meta;
+    if (!metaModule) {return undefined;}
+    try {
+      const {getTrailer, supportsTrailerLookup} = this.executeModule(metaModule);
+      if (typeof getTrailer !== 'function' ||
+          (typeof supportsTrailerLookup === 'function' && !supportsTrailerLookup(link))) {
+        return undefined;
+      }
+      return (info: Info): Promise<string | undefined> =>
+        traceAsync('provider.trailer', {provider}, () => getTrailer({
+          link,
+          info,
+          providerContext: this.getProviderContext(provider),
+        }));
+    } catch {
+      return undefined;
+    }
   };
 
   getStream = async ({
