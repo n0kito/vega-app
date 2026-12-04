@@ -63,7 +63,10 @@ import {
   updateSeriesCatalogFromCache,
 } from '../lib/services/seriesCatalogSync';
 import {readSharedAnimeEpisodes} from '../lib/services/animeMetadataSharing';
-import {resolveEpisodesThroughTarget} from '../lib/services/episodesThroughTarget';
+import {
+  prefetchMarkThroughInventory,
+  resolveEpisodesThroughTarget,
+} from '../lib/services/episodesThroughTarget';
 import {isPerfTraceEnabled, measurePerfSync, perfTrace, startPerfSpan, traceAsync} from '../lib/utils/perfTrace';
 import {
   clearEpisodePlaybackProgress,
@@ -126,6 +129,7 @@ export interface InfoPlaybackAction {
 }
 
 interface SeasonListProps {
+  episodesVisible: boolean;
   tabletColumns?: number;
   movieBackground?: string;
   playbackActionRef?: React.MutableRefObject<(() => void) | null>;
@@ -407,6 +411,7 @@ const parseIsoDateAsUtc = (value: string): Date | null => {
 };
 
 const SeasonList: React.FC<SeasonListProps> = ({
+  episodesVisible,
   LinkList,
   poster,
   type,
@@ -848,13 +853,49 @@ const SeasonList: React.FC<SeasonListProps> = ({
   const [markingThrough, setMarkingThrough] = useState(false);
   const markingThroughRef = useRef(false);
   const seasonPickerOpenRef = useRef(false);
+  const inventoryPrefetchRef = useRef<AbortController | undefined>(undefined);
   const handleSeasonPickerInteraction = useCallback((open: boolean) => {
     seasonPickerOpenRef.current = open;
+    if (open) {inventoryPrefetchRef.current?.abort();}
     seasonPrefetchQueue.setPaused(open || markingThroughRef.current);
   }, [seasonPrefetchQueue]);
   const [stickyMenu, setStickyMenu] = useState<StickyMenuState>({
     active: false,
   });
+  const inventoryPrefetchKey = useRef<string | undefined>(undefined);
+  const inventoryTargetSeason = activeSeason?.seasonNumber;
+  const inventoryVisibleEpisodes = shouldFetchEpisodes
+    ? episodeList.length : activeSeason?.directLinks?.length ?? 0;
+  useEffect(() => {
+    if (!episodesVisible || !isFocused || !isAppActive || type === 'movie' ||
+        !providerValue || !routeParams.link || inventoryTargetSeason == null ||
+        inventoryTargetSeason < 5 || !inventoryVisibleEpisodes || episodeLoading || episodeFetching) {
+      return;
+    }
+    const key = JSON.stringify([providerValue, routeParams.link, inventoryTargetSeason]);
+    if (inventoryPrefetchKey.current === key) {return;}
+    const controller = new AbortController();
+    // Let the foreground season settle. Changing seasons cancels this timer.
+    const timer = setTimeout(() => {
+      if (seasonPickerOpenRef.current || markingThroughRef.current) {return;}
+      inventoryPrefetchKey.current = key;
+      inventoryPrefetchRef.current = controller;
+      prefetchMarkThroughInventory({
+        contentLink: routeParams.link,
+        providerValue,
+        groups: LinkList,
+        activeSeasonLink: activeSeason?.episodesLink,
+        activeSeasonNumber: inventoryTargetSeason,
+        signal: controller.signal,
+      }).catch(() => undefined).finally(() => {
+        if (inventoryPrefetchRef.current === controller) {inventoryPrefetchRef.current = undefined;}
+      });
+    }, 800);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [LinkList, activeSeason?.episodesLink, episodeFetching, episodeLoading, episodesVisible, inventoryTargetSeason, inventoryVisibleEpisodes, isAppActive, isFocused, providerValue, routeParams.link, type]);
   const vlcRotation = useSharedValue(0);
 
   useEffect(() => {

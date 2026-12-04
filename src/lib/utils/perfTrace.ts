@@ -1,4 +1,4 @@
-import type {AxiosStatic, InternalAxiosRequestConfig} from 'axios';
+import type {AxiosInstance, InternalAxiosRequestConfig} from 'axios';
 import {AppState} from 'react-native';
 
 // Opt-in diagnostic logging. Never include request URLs, headers, bodies or IDs.
@@ -242,8 +242,8 @@ const classifyRequest = (url?: string, baseURL?: string) => {
   }
 };
 
-export const installPerfAxiosTrace = (client: AxiosStatic) => {
-  const tracedClient = client as AxiosStatic & {
+export const installPerfAxiosTrace = (client: AxiosInstance) => {
+  const tracedClient = client as AxiosInstance & {
     __vegaPerfTraceInstalled?: boolean;
   };
   if (!isPerfTraceEnabled || tracedClient.__vegaPerfTraceInstalled) {

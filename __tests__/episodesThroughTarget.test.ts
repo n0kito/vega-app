@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, expect, it, jest} from '@jest/globals';
-import {resolveEpisodesThroughTarget} from '../src/lib/services/episodesThroughTarget';
+import {prefetchMarkThroughInventory, resolveEpisodesThroughTarget} from '../src/lib/services/episodesThroughTarget';
 import {providerManager} from '../src/lib/services/ProviderManager';
 import * as metadata from '../src/lib/storage/MetadataDatabase';
 import {getEpisodeProgressPercent, getEpisodeProgressSnapshot, markEpisodesManuallyWatched} from '../src/lib/storage/ManualEpisodeCompletionStorage';
@@ -48,6 +48,106 @@ const groups = [
   {title: 'Season 2', seasonNumber: 2, episodesLink: 'season-2'},
   {title: 'Season 3', seasonNumber: 3, episodesLink: 'season-3'},
 ];
+const longGroups = [...groups, ...[4, 5, 6].map(seasonNumber => ({
+  title: `Season ${seasonNumber}`, seasonNumber, episodesLink: `season-${seasonNumber}`,
+}))];
+
+it('shares a pending Info prefetch with the foreground mark action', async () => {
+  jest.spyOn(metadata, 'readMetadata').mockReturnValue(undefined);
+  const aggregate = jest.mocked(providerManager.getSeriesEpisodeInventory);
+  const controller = new AbortController();
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => {release = resolve;});
+  aggregate.mockImplementation(async ({urls}) => {
+    await pending;
+    return {
+      complete: true,
+      seasons: urls.map((url, index) => ({
+        url, episodes: [{link: `s${index + 1}e1`, title: 'Episode 1'}],
+      })),
+    };
+  });
+  const options = {contentLink: 'show', providerValue: 'fixture', groups: longGroups, activeSeasonLink: 'season-5'};
+  const warming = prefetchMarkThroughInventory({
+    ...options, activeSeasonNumber: 5, signal: controller.signal,
+  });
+  const selected = resolveEpisodesThroughTarget({
+    ...options, activeEpisodes: [{link: 's5e1', title: 'Target'}], targetLink: 's5e1',
+  });
+  expect(aggregate).toHaveBeenCalledTimes(1);
+  expect(aggregate).toHaveBeenCalledWith({
+    providerValue: 'fixture', urls: ['season-1', 'season-2', 'season-3', 'season-4'],
+    signal: expect.anything(),
+  });
+  controller.abort();
+  expect(aggregate.mock.calls[0][0].signal?.aborted).toBe(false);
+  release();
+  await warming;
+  expect((await selected)?.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1', 's4e1', 's5e1']);
+  expect(providerManager.getEpisodeInventory).not.toHaveBeenCalled();
+});
+
+it('abandons a cancelled prefetch and lets the next action request a fresh inventory', async () => {
+  jest.spyOn(metadata, 'readMetadata').mockReturnValue(undefined);
+  const aggregate = jest.mocked(providerManager.getSeriesEpisodeInventory);
+  const controller = new AbortController();
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => {release = resolve;});
+  aggregate.mockImplementation(async ({urls, signal}) => {
+    if (signal) {await pending;}
+    return {
+      complete: true,
+      seasons: urls.map((url, index) => ({
+        url, episodes: [{link: signal ? 'stale' : `s${index + 1}e1`, title: 'Episode 1'}],
+      })),
+    };
+  });
+  const options = {contentLink: 'show', providerValue: 'fixture', groups: longGroups, activeSeasonLink: 'season-5'};
+  const warming = prefetchMarkThroughInventory({
+    ...options, activeSeasonNumber: 5, signal: controller.signal,
+  });
+  controller.abort();
+  expect(aggregate.mock.calls[0][0].signal?.aborted).toBe(true);
+  const selected = await resolveEpisodesThroughTarget({
+    ...options, activeEpisodes: [{link: 's5e1', title: 'Target'}], targetLink: 's5e1',
+  });
+  release();
+  await warming;
+  expect(aggregate).toHaveBeenCalledTimes(2);
+  expect(selected?.map(episode => episode.link)).toEqual(['s1e1', 's2e1', 's3e1', 's4e1', 's5e1']);
+  expect(jest.mocked(metadata.writeMetadata).mock.calls).toHaveLength(4);
+});
+
+it('does not request speculative details or persist a partial aggregate', async () => {
+  jest.spyOn(metadata, 'readMetadata').mockReturnValue(undefined);
+  jest.mocked(providerManager.getSeriesEpisodeInventory).mockResolvedValue({
+    complete: true, seasons: [{url: 'season-1', episodes: [{link: 's1e1', title: 'One'}]}],
+  });
+  const details = jest.spyOn(providerManager, 'getEpisodes');
+  await prefetchMarkThroughInventory({
+    contentLink: 'show', providerValue: 'fixture', groups: longGroups,
+    activeSeasonLink: 'season-5', activeSeasonNumber: 5,
+  });
+  expect(providerManager.getSeriesEpisodeInventory).toHaveBeenCalledTimes(1);
+  expect(details).not.toHaveBeenCalled();
+  expect(providerManager.getEpisodeInventory).not.toHaveBeenCalled();
+  expect(metadata.writeMetadata).not.toHaveBeenCalled();
+  expect(getSeriesCatalog('show')).toBeUndefined();
+});
+
+it('skips speculative work when fewer than four preceding seasons are missing', async () => {
+  const scope = getProviderCacheScope('fixture');
+  jest.spyOn(metadata, 'readMetadata').mockImplementation((kind, _provider, url) =>
+    kind === 'episodeInventory' && url === 'season-1' ? {
+      value: [{link: 's1e1', title: 'One'}],
+      providerVersion: scope, updatedAt: Date.now(), checkedAt: Date.now(),
+    } : undefined);
+  await prefetchMarkThroughInventory({
+    contentLink: 'show', providerValue: 'fixture', groups: longGroups,
+    activeSeasonLink: 'season-5', activeSeasonNumber: 5,
+  });
+  expect(providerManager.getSeriesEpisodeInventory).not.toHaveBeenCalled();
+});
 
 it('aggregates only missing seasons and keeps the original cutoff and local data', async () => {
   const listed = jest.spyOn(metadata, 'readMetadata').mockImplementation((_kind, _provider, url) =>

@@ -499,6 +499,37 @@ l'azione con gli inventari già verificati, il salvataggio è avvenuto in
 la pausa JavaScript dopo il tap è passata da circa 3,3 a 1,8 secondi. Sono
 campioni del dev client e variano con la rete e con il carico dell'emulatore.
 
+### Precaricamento dell'inventario dopo il caricamento della stagione
+
+Vega attende che gli episodi della stagione aperta siano pronti e lascia
+trascorrere almeno 800 ms. Avvia un inventario aggregato se mancano almeno
+quattro stagioni precedenti. L'apertura del selettore stagioni, il cambio di
+scheda e l'uscita da Info interrompono il lavoro automatico. Se «Segna come
+visti fino a qui» ha già preso in carico la richiesta, questa può terminare
+in primo piano. In caso di inventario indisponibile, il comando mantiene i
+recuperi per singola stagione e il fallback ai dettagli. Usare
+`EXPO_PUBLIC_PERF_TRACE=1` per misurare la traccia `episodes.mark_through.prefetch`.
+
+Nella prova precedente, con l'avvio immediato in Info su Medium_phone_API_35,
+con i metadati della scheda in cache,
+episodi della stagione aperta a freddo e inventari inizialmente assenti ha dato
+3,67 e 3,71 s fino ai 25 episodi di Elbaph nei controlli, contro 5,20 e 4,78 s
+con la richiesta anticipata. I controlli a parità di build escludevano via
+debugger la richiesta di rete anticipata. La prova all'apertura completamente a
+freddo ha avuto tempi di rete diversi e non è direttamente confrontabile;
+in quella prova il successivo tap su «Segna come visti fino a qui» ha comunque
+salvato 1.180 episodi in 0,74 s, contro 3,80 s senza inventario anticipato.
+
+Con la variante differita, due aperture di prova con i metadati in cache
+hanno pubblicato i 25 episodi di Elbaph a 4,67 e 5,47 s. L'inventario è
+partito rispettivamente 1,16 e 1,05 s dopo quel commit. Prima del commit è
+iniziata una sola richiesta al catalogo, come nei controlli. Nella verifica
+del selettore, l'inventario si è concluso come annullato 0,23 s dopo il
+gestore di apertura. Dopo un inventario completato, il tap ha salvato tutti
+i 1.180 episodi in 1,04 s. Tornando alla prima stagione sono comparsi tutti i
+61 episodi. Questi tempi sono campioni del dev client e variano con la rete
+e con il carico dell'emulatore.
+
 ## Presentazione del hero
 
 `hero_ready` misura dal montaggio della card al completamento dei metadati e dei caricamenti nativi di sfondo/logo; `hero_presented` riporta l'attesa dalla richiesta di selezione alla pubblicazione della card. Contengono soltanto provider e durata, senza identificativi o URL. Il primo evento puo riguardare una slide preparata fuori vista; non equivale alla sua presentazione. La prima selezione include l'attesa del catalogo dal montaggio del carosello. Per i test a freddo chiudere il processo e svuotare anche il database SQLite dei metadati e le cache immagini nel solo profilo QA: Cancella cache nelle impostazioni non basta. Conservare provider e impostazioni per confronti equivalenti.

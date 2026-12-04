@@ -19,7 +19,7 @@ import i18n from '../../i18n';
 import {extensionStorage} from '../storage/extensionStorage';
 import {clearProviderKvStore} from '../providers/providerKvStore';
 import {usesAppTmdbApiKey} from '../storage/tmdbApiKeyStorage';
-import {measurePerfSync, perfTrace, traceAsync} from '../utils/perfTrace';
+import {installPerfAxiosTrace, measurePerfSync, perfTrace, traceAsync} from '../utils/perfTrace';
 
 export class ProviderManager {
   private readonly moduleExportsCache = new Map<string, any>();
@@ -623,10 +623,13 @@ export class ProviderManager {
   getSeriesEpisodeInventory = async ({
     urls,
     providerValue,
+    signal,
   }: {
     urls: string[];
     providerValue: string;
+    signal?: AbortSignal;
   }): Promise<SeriesEpisodeInventory | undefined> => {
+    if (signal?.aborted) {return undefined;}
     const moduleCode =
       extensionManager.getProviderModules(providerValue)?.modules.episodes;
     if (!moduleCode) {
@@ -637,7 +640,15 @@ export class ProviderManager {
       return undefined;
     }
     const providerContext = this.getProviderContext(providerValue);
-    return moduleExports.getSeriesEpisodeInventory({urls, providerContext});
+    if (!signal) {return moduleExports.getSeriesEpisodeInventory({urls, providerContext});}
+
+    // Scope the signal to this inventory, including calls from older providers.
+    // Inherit the normal context and Axios helpers while keeping its client isolated.
+    const client = providerContext.axios.create({signal});
+    installPerfAxiosTrace(client);
+    Object.setPrototypeOf(client, providerContext.axios);
+    const requestContext = Object.create(providerContext, {axios: {value: client}});
+    return moduleExports.getSeriesEpisodeInventory({urls, providerContext: requestContext});
   };
 
   getSettingsSchema = async ({
