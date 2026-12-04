@@ -222,11 +222,13 @@ export class ProviderManager {
     page,
     providerValue,
     signal,
+    limit,
   }: {
     filter: string;
     page: number;
     providerValue: string;
     signal: AbortSignal;
+    limit?: number;
   }): Promise<Post[]> => {
     const providerContext = this.getProviderContext(providerValue);
     // Use extensionManager which now handles test mode automatically
@@ -257,6 +259,7 @@ export class ProviderManager {
           providerValue,
           signal,
           providerContext,
+          ...(limit === undefined ? {} : {limit}),
         }),
       );
     } catch (error) {

@@ -51,4 +51,28 @@ describe('provider runtime context', () => {
     contextOf(manager, 'animeunity');
     expect(createContext).toHaveBeenCalledTimes(3);
   });
+
+  it('passes the Home limit to the provider and leaves paginated requests unrestricted', async () => {
+    const manager = new ProviderManager();
+    getModules.mockReturnValue({
+      value: 'streamingunity',
+      sourceAuthor: 'Nokitomo',
+      version: '1.0.55',
+      modules: {
+        posts: 'exports.getPosts = ({limit, page}) => [{title: String(limit), link: String(page)}];',
+      },
+      cachedAt: Date.now(),
+    });
+    const args = {
+      filter: 'browse/latest',
+      providerValue: 'streamingunity',
+      signal: new AbortController().signal,
+    };
+    await expect(manager.getPosts({...args, page: 1, limit: 30})).resolves.toEqual(
+      [{title: '30', link: '1'}],
+    );
+    await expect(manager.getPosts({...args, page: 2})).resolves.toEqual([
+      {title: 'undefined', link: '2'},
+    ]);
+  });
 });

@@ -259,6 +259,7 @@ export const useHomePageData = ({
                 page: 1,
                 providerValue,
                 signal,
+                limit: HOME_CATEGORY_MAX_ITEMS,
               }),
           );
           if (!Array.isArray(posts)) {

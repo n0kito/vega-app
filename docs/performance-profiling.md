@@ -95,6 +95,12 @@ interceptor Axios; le immagini native hanno una misura separata del caricamento.
 Le durate dei singoli span non vanno sommate se si sovrappongono. Ripetere i test
 con cache calda e vuota; `am start -W` misura l'Activity Android, non la Home.
 
+La Home passa ai provider il limite di 30 card per riga. StreamingUnity e le
+righe dedicate di StreamCenter applicano il limite prima della selezione dei
+poster. Per verificare il traffico confrontare `home.category` e le richieste
+artwork di «Ultimi aggiunti» con cache vuota e poi calda. Verificare anche la
+categoria aperta a schermo intero, con seconda pagina disponibile.
+
 ## Catalogo delle serie
 
 Info carica prima la stagione selezionata. Con `seasonLoading: eager` precarica
